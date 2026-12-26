@@ -8,8 +8,9 @@ is **behavioural / stateful**: thresholds, baselines, and cross-event correlatio
 ## Architecture
 
 - **Events** (`events.py`) — `ParsedEvent` (same shape as `-extended`) plus the
-  two accessors behavioural detection needs: `epoch` (eventTime → seconds, for
-  windowing) and `console_login_result` / `mfa_used` (ConsoleLogin outcome).
+  accessors behavioural detection needs: `epoch` (eventTime → seconds, for
+  windowing), `console_login_result` / `mfa_used` / `login_failed` (ConsoleLogin
+  outcome), and `error_code` / `is_access_denied` (authz-denial detection).
 - **Source** (`local_source.py`) — read-only, path-contained CloudTrail loader
   (`.json` / `.json.gz`), identical in spirit to `-extended`.
 - **Config** (`config.py`) — one `DetectionConfig` holding *every* threshold and
@@ -17,8 +18,10 @@ is **behavioural / stateful**: thresholds, baselines, and cross-event correlatio
   run is fully described by (events, config).
 - **Geo** (`geo.py`) — pure haversine + offline IP→location / IP→ASN resolution
   from operator-supplied maps. No network.
-- **Detectors** (`detectors.py`) — the five behavioural detectors + a `DETECTORS`
-  registry with metadata.
+- **Detectors** (`detectors.py`) — the seven behavioural detectors (volume,
+  bulk-delete, first-seen principal, first-seen origin, impossible travel,
+  failed-login brute force, high-rate AccessDenied) + a `DETECTORS` registry
+  with metadata.
 - **Analyze** (`analyze.py`) — run detectors in fixed order → `EvidenceBundle`,
   plus an honest coverage finding (events seen, detectors that *abstained* for
   lack of a baseline, unresolved IPs/ASNs, untimed events).

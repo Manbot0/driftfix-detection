@@ -46,9 +46,10 @@ def console_login(time, user, source_ip, result="Success", mfa="Yes", event_id=N
     }
 
 
-def generic_event(name, source, time, user, region="us-east-1", source_ip="203.0.113.9"):
-    return {
-        "eventID": f"{name}-{user}-{time}",
+def generic_event(name, source, time, user, region="us-east-1", source_ip="203.0.113.9",
+                  error_code=None, event_id=None):
+    rec = {
+        "eventID": event_id or f"{name}-{user}-{time}",
         "eventName": name,
         "eventSource": source,
         "eventTime": time,
@@ -57,6 +58,9 @@ def generic_event(name, source, time, user, region="us-east-1", source_ip="203.0
         "sourceIPAddress": source_ip,
         "userIdentity": {"type": "IAMUser", "userName": user},
     }
+    if error_code is not None:
+        rec["errorCode"] = error_code
+    return rec
 
 
 def write_log(path, records, gz=False):

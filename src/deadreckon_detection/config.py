@@ -31,6 +31,17 @@ class VolumeConfig:
 
 
 @dataclass(frozen=True)
+class RateConfig:
+    """Sliding-window rate thresholds for failure/denial bursts per principal."""
+    # Failed console sign-ins (password-guessing against an account).
+    failed_login_window_seconds: int = 600   # 10-minute sliding window
+    failed_login_min_count: int = 5          # >= this many failures in the window -> fire
+    # Authorization denials (AccessDenied / UnauthorizedOperation) = permission probing.
+    access_denied_window_seconds: int = 300  # 5-minute sliding window
+    access_denied_min_count: int = 15        # >= this many denials in the window -> fire
+
+
+@dataclass(frozen=True)
 class FirstSeenConfig:
     """Baselines of what is already known-good. Empty baseline => detector abstains
     (it says so in coverage rather than flagging everything as 'new')."""
@@ -53,6 +64,7 @@ class TravelConfig:
 @dataclass(frozen=True)
 class DetectionConfig:
     volume: VolumeConfig = field(default_factory=VolumeConfig)
+    rate: RateConfig = field(default_factory=RateConfig)
     first_seen: FirstSeenConfig = field(default_factory=FirstSeenConfig)
     travel: TravelConfig = field(default_factory=TravelConfig)
     # Operator-supplied offline resolution maps (see geo.py).
@@ -66,6 +78,7 @@ class DetectionConfig:
         fall back to the documented defaults; unknown keys are ignored."""
         data = data or {}
         v = data.get("volume", {}) or {}
+        r = data.get("rate", {}) or {}
         fs = data.get("first_seen", {}) or {}
         t = data.get("travel", {}) or {}
 
@@ -74,6 +87,12 @@ class DetectionConfig:
             get_min_count=int(v.get("get_min_count", VolumeConfig.get_min_count)),
             delete_window_seconds=int(v.get("delete_window_seconds", VolumeConfig.delete_window_seconds)),
             delete_min_count=int(v.get("delete_min_count", VolumeConfig.delete_min_count)),
+        )
+        rate = RateConfig(
+            failed_login_window_seconds=int(r.get("failed_login_window_seconds", RateConfig.failed_login_window_seconds)),
+            failed_login_min_count=int(r.get("failed_login_min_count", RateConfig.failed_login_min_count)),
+            access_denied_window_seconds=int(r.get("access_denied_window_seconds", RateConfig.access_denied_window_seconds)),
+            access_denied_min_count=int(r.get("access_denied_min_count", RateConfig.access_denied_min_count)),
         )
         first_seen = FirstSeenConfig(
             known_principals=frozenset(fs.get("known_principals", []) or []),
@@ -91,7 +110,7 @@ class DetectionConfig:
                 geo_map[ip] = GeoPoint(float(pt["lat"]), float(pt["lon"]), str(pt.get("label", "")))
         asn_map: AsnMap = {ip: str(asn) for ip, asn in (data.get("asn_map", {}) or {}).items()}
 
-        return DetectionConfig(volume=volume, first_seen=first_seen, travel=travel,
+        return DetectionConfig(volume=volume, rate=rate, first_seen=first_seen, travel=travel,
                                geo_map=geo_map, asn_map=asn_map)
 
     def to_dict(self) -> dict[str, Any]:
@@ -103,6 +122,12 @@ class DetectionConfig:
                 "get_min_count": self.volume.get_min_count,
                 "delete_window_seconds": self.volume.delete_window_seconds,
                 "delete_min_count": self.volume.delete_min_count,
+            },
+            "rate": {
+                "failed_login_window_seconds": self.rate.failed_login_window_seconds,
+                "failed_login_min_count": self.rate.failed_login_min_count,
+                "access_denied_window_seconds": self.rate.access_denied_window_seconds,
+                "access_denied_min_count": self.rate.access_denied_min_count,
             },
             "first_seen": {
                 "known_principals": sorted(self.first_seen.known_principals),

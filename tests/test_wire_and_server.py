@@ -82,7 +82,8 @@ def test_server_module_imports_and_lists_detectors():
     listed = server.list_detectors()["detectors"]
     ids = {d["id"] for d in listed}
     assert ids == {"high_volume_s3_get", "bulk_s3_delete", "first_seen_principal",
-                   "first_seen_origin", "impossible_travel"}
+                   "first_seen_origin", "impossible_travel",
+                   "failed_login_bruteforce", "high_rate_access_denied"}
 
 
 def test_detector_ids_unique_and_schema_tool_runs():

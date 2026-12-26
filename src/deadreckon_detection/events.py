@@ -77,6 +77,29 @@ class ParsedEvent:
                 return val
         return None
 
+    @property
+    def error_code(self) -> str | None:
+        """CloudTrail errorCode, when the API call failed/was denied (else None)."""
+        val = self.raw.get("errorCode")
+        return val if isinstance(val, str) and val else None
+
+    @property
+    def is_access_denied(self) -> bool:
+        """Whether this event's errorCode denotes an authorization failure.
+
+        CloudTrail reports authz denials as `AccessDenied` (most services) or
+        `Client.UnauthorizedOperation` (EC2); match both families by substring so
+        service-specific variants are covered without guessing."""
+        code = (self.error_code or "")
+        return "AccessDenied" in code or "UnauthorizedOperation" in code
+
+    @property
+    def login_failed(self) -> bool:
+        """Whether this is a failed console sign-in."""
+        return (self.event_source == "signin.amazonaws.com"
+                and self.name == "ConsoleLogin"
+                and (self.console_login_result or "").lower() == "failure")
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "event_id": self.event_id,

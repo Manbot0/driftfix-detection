@@ -1,4 +1,4 @@
-# 🛰️ deadreckon-detection
+# deadreckon-detection
 
 > **Behavioural, stateful** AWS incident-response detection — the signals that
 > need thresholds, baselines, and cross-event correlation, which the
@@ -14,6 +14,9 @@ Part of the **deadreckon** family:
   Deterministic.
 - **`deadreckon-detection`** (this repo) — **behavioural / stateful** detection.
   Thresholds and baselines *are* allowed here.
+- [`deadreckon-orchestrator`](https://github.com/Manbot0/deadreckon-orchestrator)
+  — a thin, read-only front door that fans one request across all three engines
+  and merges their findings into a single correlated timeline.
 
 ## Why a separate engine
 
@@ -27,6 +30,8 @@ the signal **is** the volume, the novelty, or the relationship between events:
 |---|---|
 | Mass `GetObject` exfiltration | One read is normal; *hundreds in minutes* is the attack. Needs a **count over a window**. |
 | Bulk `DeleteObject` ransomware | Deleting an object is normal; a *destruction rate* is not. Needs a **rate**. |
+| Failed-login brute force | One failed sign-in is a typo; a *burst* against one account is password guessing. Needs a **rate**. |
+| AccessDenied enumeration | One denial is noise; a *burst* of them is a foothold mapping its permissions. Needs a **rate**. |
 | First-time-seen principal | A principal acting is normal; one *never seen before* is not. Needs a **baseline**. |
 | New source region / ASN | A region is just a field; *new for this identity* needs a **per-principal baseline**. |
 | Impossible travel | Two logins are fine; two *too far apart, too fast* is not. Needs **correlation + geo + time**. |
@@ -55,8 +60,8 @@ And, inherited from the family:
 - **Untrusted input.** Log files are parsed as data (JSON only), path-contained,
   with ingestion caps. Nothing from a log directory is ever executed.
 - **Wire-compatible.** Emits the family's `Finding` / `EvidenceBundle` shape
-  (`evidence.py` is a verbatim copy) so the planned orchestrator can merge all
-  three engines into one timeline.
+  (`evidence.py` is a verbatim copy) so the orchestrator can merge all three
+  engines into one timeline.
 
 ### No network, by design — where baselines and geo come from
 
@@ -79,13 +84,16 @@ and offline**, passed in through `config`:
 |---|---|---|---|
 | `high_volume_s3_get` | high | ≥ N `GetObject` by one principal within a sliding window | `volume.get_min_count`, `volume.get_window_seconds` |
 | `bulk_s3_delete` | high | ≥ N `DeleteObject`/`DeleteObjects` ops by one principal within a window | `volume.delete_min_count`, `volume.delete_window_seconds` |
+| `failed_login_bruteforce` | high | ≥ N failed `ConsoleLogin`s by one principal within a window | `rate.failed_login_min_count`, `rate.failed_login_window_seconds` |
+| `high_rate_access_denied` | medium | ≥ N `AccessDenied`/`UnauthorizedOperation` by one principal within a window | `rate.access_denied_min_count`, `rate.access_denied_window_seconds` |
 | `first_seen_principal` | medium | a principal absent from `known_principals` | `first_seen.known_principals` |
 | `first_seen_origin` | medium | a known principal acts from a region/ASN outside its baseline | `first_seen.known_regions`, `first_seen.known_asns`, `asn_map` |
 | `impossible_travel` | high | successful `ConsoleLogin`s too far apart, too fast | `travel.max_speed_kmh`, `travel.min_distance_km`, `geo_map` |
 
 > Defaults are conservative starting points (100 reads / 5 min; 50 deletes / min;
-> 900 km/h), **not tuned truths** — tune them to your environment. Call
-> `detection_config_schema` to see every knob and its default.
+> 5 failed logins / 10 min; 15 denials / 5 min; 900 km/h), **not tuned truths** —
+> tune them to your environment. Call `detection_config_schema` to see every knob
+> and its default.
 
 ### AWS field notes (verified against live docs)
 
@@ -95,6 +103,106 @@ and offline**, passed in through `config`:
   sign-ins are always logged in `us-east-1`, so region says nothing about location.
 - A single bulk `DeleteObjects` call emits one `DeleteObjects` record **plus** a
   `DeleteObject` record per key, so the rate detector counts deletion *operations*.
+- Authorization denials appear in CloudTrail as `errorCode` — `AccessDenied` for
+  most services, `Client.UnauthorizedOperation` for EC2; the denial detector
+  matches both by substring.
+- `failed_login_bruteforce` is the **console-login** analogue of GuardDuty's
+  SSH/RDP brute-force findings. Those SSH/RDP findings live in VPC Flow Logs, not
+  CloudTrail, so they are **out of our reach** — see [`COVERAGE.md`](COVERAGE.md).
+
+## How you run it, day to day
+
+This is a **scanner you point**, not a daemon you leave running. There are no
+CloudWatch alarms and no SNS wiring here — by design. It reads a set of logs you
+hand it and reports, reproducibly, against the config you hand it. Two shapes:
+
+1. **Point-and-sweep (an investigation).** You already have a window of CloudTrail
+   logs on disk — an export for an incident, a forensics capture. Point
+   `scan_local_logs` at the directory, pass the thresholds and baselines you want,
+   read the bundle. Re-running with the same inputs gives the same findings.
+2. **Recurring (a cadence).** Dump the latest logs on a schedule (your cron, your
+   pipeline — not ours) and sweep each new batch. Because every run is fully
+   described by (events, config), you diff runs instead of trusting a black box.
+
+Either way the workflow is the same three steps:
+
+- **Build baselines once, from a clean period.** Decide which principals, regions,
+  and ASNs are known-good (e.g. from last month's logs) and put them in `config`.
+  Without a baseline, the baseline-needing detectors **abstain and tell you so** —
+  they never flag everything as new.
+- **Export geo/ASN for the IPs in your log set** into `geo_map` / `asn_map` from
+  your own offline geo database. Unresolved IPs are reported, never guessed.
+- **Sweep and read the coverage finding.** Every run ends with a coverage finding
+  that states how many events were seen, which detectors abstained for lack of a
+  baseline, and how many IPs were unresolved — so a quiet result is never mistaken
+  for "nothing happened".
+
+## Invocation examples
+
+Any MCP-capable client or agent calls these the same way; the shapes below are
+tool name + arguments.
+
+**Sweep a captured log set with tuned thresholds and a baseline:**
+
+```jsonc
+scan_local_logs {
+  "path": "/forensics/case-1337/cloudtrail/",
+  "config": {
+    "volume":     { "get_min_count": 200, "get_window_seconds": 300 },
+    "rate":       { "failed_login_min_count": 5, "access_denied_min_count": 20 },
+    "first_seen": { "known_principals": ["alice", "svc-deploy", "svc-backup"] },
+    "travel":     { "max_speed_kmh": 900 },
+    "geo_map":    { "203.0.113.9": { "lat": 40.7, "lon": -74.0, "label": "NYC" } }
+  }
+}
+```
+
+**Per-principal origin baseline (new region/ASN for a known identity):**
+
+```jsonc
+scan_local_logs {
+  "path": "/forensics/case-1337/cloudtrail/",
+  "config": {
+    "first_seen": {
+      "known_regions": { "alice": ["us-east-1", "us-west-2"] },
+      "known_asns":    { "alice": ["AS16509"] }
+    },
+    "asn_map": { "198.51.100.7": "AS14061" }
+  }
+}
+```
+
+**See what the engine runs, and the full config shape with defaults:**
+
+```jsonc
+list_detectors {}
+detection_config_schema {}
+```
+
+## What GuardDuty does that we can't (and we say so)
+
+This engine shadows GuardDuty's **behavioural** findings with explicit thresholds
+and baselines — useful, but not a learned model, and we never pretend otherwise.
+More importantly, large parts of GuardDuty rely on telemetry you may not have or
+that lives only inside AWS. [`COVERAGE.md`](COVERAGE.md) maps **every** GuardDuty
+finding type to whether this family can reproduce it. The honest gaps, in short:
+
+- **DNS reputation / DGA / malicious-domain findings** — need GuardDuty's internal
+  DNS stream and its proprietary models. If you have not enabled Route 53 Resolver
+  query logging, there is no DNS signal for us at all.
+- **Threat-intelligence verdicts** (`MaliciousIPCaller`, `C&CActivity`, …) — we
+  match the activity deterministically, but the badness list is Amazon's. Supply
+  your own/commercial feed for partial coverage; Tor is the free exception.
+- **Runtime Monitoring (50 finding types)** — need a kernel-level eBPF host agent;
+  no AWS log substitutes.
+- **Malware Protection (8 types)** — need EBS/object byte scanning; no log
+  substitutes.
+- **ML anomaly findings and Attack Sequence correlations** — need learned
+  per-principal baselines. Our thresholds approximate; they do not reproduce.
+
+The rule we hold to: **we do not imply an all-clear we cannot back up.** If the
+signal lives in a log you have not enabled, or only inside GuardDuty, we call it a
+gap rather than a clean bill of health.
 
 ## Use it
 
@@ -130,9 +238,10 @@ wire-compatibility and determinism checks.
 
 ## Status
 
-Early but real: five behavioural detectors (volume exfil, bulk-delete rate,
-first-seen principal, new region/ASN origin, impossible travel) over a read-only,
-offline local-files source, all behind an explicit `DetectionConfig`. Next: more
-correlated scenarios, a CloudWatch/Athena-backed source for the same detectors,
-and the thin orchestrator that merges this engine with `deadreckon` and
-`deadreckon-extended` into one timeline.
+Early but real: seven behavioural detectors (volume exfil, bulk-delete rate,
+failed-login brute force, high-rate AccessDenied enumeration, first-seen
+principal, new region/ASN origin, impossible travel) over a read-only, offline
+local-files source, all behind an explicit `DetectionConfig`, plus
+[`COVERAGE.md`](COVERAGE.md) — an honest map of every GuardDuty finding type to
+what this family can and cannot reproduce. Next: a CloudWatch/Athena-backed source
+feeding the same detectors, and more correlated scenarios.

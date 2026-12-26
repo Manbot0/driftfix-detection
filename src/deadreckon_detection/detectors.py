@@ -327,6 +327,93 @@ def detect_impossible_travel(bundle: EvidenceBundle, events: list[ParsedEvent],
             "unresolved_login_ips": unresolved}
 
 
+def detect_failed_login_bruteforce(bundle: EvidenceBundle, events: list[ParsedEvent],
+                                   config: DetectionConfig) -> dict[str, Any]:
+    """Failed console sign-ins per principal in a sliding window -> password guessing.
+
+    Rate is the signal: one failed ConsoleLogin is a typo; a burst against one
+    account is a brute-force/credential-stuffing attempt. Keys only on what
+    CloudTrail actually records -- the ConsoleLogin outcome (signin.amazonaws.com,
+    responseElements.ConsoleLogin == 'Failure'). This is the console analogue of
+    GuardDuty's SSH/RDP brute-force findings, which we *cannot* reproduce here
+    because those live in VPC Flow Logs, not CloudTrail (said plainly in COVERAGE)."""
+    cfg = config.rate
+    fails = [e for e in events if e.login_failed]
+    examined = 0
+    for principal, evs in sorted(_by_principal(fails).items()):
+        timed, _dropped = _timed(evs)
+        examined += len(timed)
+        count, li, ri = _peak_window(timed, cfg.failed_login_window_seconds)
+        if count >= cfg.failed_login_min_count:
+            peak = timed[li:ri + 1]
+            bundle.add_finding(
+                "failed_login_bruteforce", Severity.HIGH,
+                "Failed-console-login burst (possible brute force)",
+                f"Principal {principal} had {count} failed console sign-ins within "
+                f"{cfg.failed_login_window_seconds}s (threshold {cfg.failed_login_min_count}). "
+                f"A failure rate like this against one identity is password guessing or "
+                f"credential stuffing, not fat-fingering. Containment: confirm whether any "
+                f"later sign-in SUCCEEDED (check impossible_travel and the account's "
+                f"successful logins), force a password reset with MFA, and review session "
+                f"activity if a success followed.",
+                evidence=[
+                    {"principal": principal,
+                     "peak_count": count,
+                     "window_seconds": cfg.failed_login_window_seconds,
+                     "threshold": cfg.failed_login_min_count,
+                     "window_start": peak[0].time,
+                     "window_end": peak[-1].time},
+                    {"sample": [e.to_dict() for e in peak[:_SAMPLE]]},
+                ],
+            )
+    return {"detector": "failed_login_bruteforce", "events_examined": examined}
+
+
+def detect_high_rate_access_denied(bundle: EvidenceBundle, events: list[ParsedEvent],
+                                   config: DetectionConfig) -> dict[str, Any]:
+    """AccessDenied/UnauthorizedOperation per principal in a window -> permission probing.
+
+    A single denial is noise; a burst of them from one principal is enumeration --
+    a foothold mapping what its credentials can reach, poking APIs until something
+    is not denied. Keys on CloudTrail's errorCode (AccessDenied, or EC2's
+    Client.UnauthorizedOperation; matched by substring so service variants count).
+    This is our threshold-based shadow of GuardDuty's Discovery:IAMUser/
+    AnomalousBehavior; it is NOT GuardDuty's per-principal learned baseline, which
+    we do not have (said plainly in COVERAGE)."""
+    cfg = config.rate
+    denied = [e for e in events if e.is_access_denied]
+    examined = 0
+    for principal, evs in sorted(_by_principal(denied).items()):
+        timed, _dropped = _timed(evs)
+        examined += len(timed)
+        count, li, ri = _peak_window(timed, cfg.access_denied_window_seconds)
+        if count >= cfg.access_denied_min_count:
+            peak = timed[li:ri + 1]
+            denied_apis = sorted({f"{e.event_source}:{e.name}" for e in peak})
+            bundle.add_finding(
+                "high_rate_access_denied", Severity.MEDIUM,
+                "High rate of AccessDenied (possible permission enumeration)",
+                f"Principal {principal} drew {count} authorization denials within "
+                f"{cfg.access_denied_window_seconds}s (threshold {cfg.access_denied_min_count}), "
+                f"across {len(denied_apis)} distinct API(s). A denial burst like this is a "
+                f"principal probing the edges of its permissions -- reconnaissance, often "
+                f"early in an intrusion. Containment: review what the principal was reaching "
+                f"for, confirm the identity is expected, and if not, disable it and audit the "
+                f"calls that were NOT denied.",
+                evidence=[
+                    {"principal": principal,
+                     "peak_count": count,
+                     "window_seconds": cfg.access_denied_window_seconds,
+                     "threshold": cfg.access_denied_min_count,
+                     "distinct_apis": denied_apis[:_SAMPLE],
+                     "window_start": peak[0].time,
+                     "window_end": peak[-1].time},
+                    {"sample": [e.to_dict() for e in peak[:_SAMPLE]]},
+                ],
+            )
+    return {"detector": "high_rate_access_denied", "events_examined": examined}
+
+
 # --------------------------------------------------------------------------- #
 # Registry (metadata + ordered run list)
 # --------------------------------------------------------------------------- #
@@ -362,4 +449,12 @@ DETECTORS: tuple[Detector, ...] = (
              Severity.HIGH, "signin.amazonaws.com ConsoleLogin pairs, geo_map + speed",
              ("travel.max_speed_kmh", "travel.min_distance_km", "travel.only_successful"), False,
              detect_impossible_travel),
+    Detector("failed_login_bruteforce", "Failed-console-login burst (brute force)",
+             Severity.HIGH, "signin.amazonaws.com ConsoleLogin 'Failure' per principal per window",
+             ("rate.failed_login_window_seconds", "rate.failed_login_min_count"), False,
+             detect_failed_login_bruteforce),
+    Detector("high_rate_access_denied", "High rate of AccessDenied (permission enumeration)",
+             Severity.MEDIUM, "errorCode AccessDenied/UnauthorizedOperation per principal per window",
+             ("rate.access_denied_window_seconds", "rate.access_denied_min_count"), False,
+             detect_high_rate_access_denied),
 )

@@ -28,7 +28,8 @@ def scan_local_logs(path: str, config: dict[str, Any] | None = None,
 
     Reads `.json` / `.json.gz` CloudTrail files under `path`, parses their records,
     and runs the stateful behavioural detectors (high-volume S3 read, bulk-delete
-    rate, first-time-seen principal, new source region/ASN, impossible travel).
+    rate, first-time-seen principal, new source region/ASN, impossible travel,
+    failed-login brute force, and high-rate AccessDenied enumeration).
     Unlike the deterministic engines, these use thresholds and baselines -- all
     supplied in `config` -- but every finding names the number it crossed and
     carries its evidence, and the same inputs + same config always produce the
