@@ -1,0 +1,81 @@
+"""First-time-seen principal and first-time-seen origin (region/ASN). Hermetic."""
+
+from conftest import BASE, findings, generic_event, iso, s3_event, write_log
+
+from deadreckon_detection.analyze import analyze
+from deadreckon_detection.config import DetectionConfig
+from deadreckon_detection.local_source import load_events
+
+
+def _scan(tmp_path, records, cfg):
+    write_log(tmp_path / "ct.json", records)
+    return analyze(load_events(tmp_path), DetectionConfig.from_dict(cfg)).to_dict()
+
+
+def test_first_seen_principal_fires_for_unknown(tmp_path):
+    cfg = {"first_seen": {"known_principals": ["alice", "bob"]}}
+    recs = [generic_event("GetCallerIdentity", "sts.amazonaws.com", iso(BASE), "mallory")]
+    bundle = _scan(tmp_path, recs, cfg)
+    hit = findings(bundle, "first_seen_principal")
+    assert hit and hit[0]["severity"] == "medium"
+    assert hit[0]["evidence"][0]["principal"] == "mallory"
+
+
+def test_first_seen_principal_quiet_for_known(tmp_path):
+    cfg = {"first_seen": {"known_principals": ["alice"]}}
+    recs = [generic_event("GetCallerIdentity", "sts.amazonaws.com", iso(BASE), "alice")]
+    bundle = _scan(tmp_path, recs, cfg)
+    assert not findings(bundle, "first_seen_principal")
+
+
+def test_first_seen_principal_abstains_without_baseline(tmp_path):
+    recs = [generic_event("GetCallerIdentity", "sts.amazonaws.com", iso(BASE), "mallory")]
+    bundle = _scan(tmp_path, recs, {})
+    assert not findings(bundle, "first_seen_principal")
+    # Coverage must say it abstained, not that nothing happened.
+    cov = findings(bundle, "coverage")[0]
+    assert "first_seen_principal" in cov["detail"] and "ABSTAINED" in cov["detail"]
+
+
+def test_first_seen_region_fires(tmp_path):
+    cfg = {"first_seen": {"known_regions": {"alice": ["us-east-1"]}}}
+    recs = [s3_event("GetObject", iso(BASE), "alice", region="eu-west-1")]
+    bundle = _scan(tmp_path, recs, cfg)
+    hit = findings(bundle, "first_seen_origin")
+    assert hit and "eu-west-1" in hit[0]["evidence"][0]["new_regions"]
+
+
+def test_first_seen_region_quiet_for_known_region(tmp_path):
+    cfg = {"first_seen": {"known_regions": {"alice": ["us-east-1", "eu-west-1"]}}}
+    recs = [s3_event("GetObject", iso(BASE), "alice", region="eu-west-1")]
+    bundle = _scan(tmp_path, recs, cfg)
+    assert not findings(bundle, "first_seen_origin")
+
+
+def test_first_seen_asn_fires_with_resolver(tmp_path):
+    cfg = {
+        "first_seen": {"known_asns": {"alice": ["AS16509 Amazon"]}},
+        "asn_map": {"198.51.100.7": "AS174 Cogent"},
+    }
+    recs = [s3_event("GetObject", iso(BASE), "alice", source_ip="198.51.100.7")]
+    bundle = _scan(tmp_path, recs, cfg)
+    hit = findings(bundle, "first_seen_origin")
+    assert hit and "AS174 Cogent" in hit[0]["evidence"][0]["new_asns"]
+
+
+def test_first_seen_asn_unresolved_ip_is_reported_not_flagged(tmp_path):
+    # Known ASN baseline, but the IP has no asn_map entry -> no finding, counted.
+    cfg = {"first_seen": {"known_asns": {"alice": ["AS16509 Amazon"]}}}
+    recs = [s3_event("GetObject", iso(BASE), "alice", source_ip="198.51.100.7")]
+    bundle = _scan(tmp_path, recs, cfg)
+    assert not findings(bundle, "first_seen_origin")
+    cov = findings(bundle, "coverage")[0]
+    assert "asn_map" in cov["detail"]
+
+
+def test_origin_only_evaluates_principals_with_baseline(tmp_path):
+    # mallory has no baseline entry -> not evaluated even from a new region.
+    cfg = {"first_seen": {"known_regions": {"alice": ["us-east-1"]}}}
+    recs = [s3_event("GetObject", iso(BASE), "mallory", region="ap-south-1")]
+    bundle = _scan(tmp_path, recs, cfg)
+    assert not findings(bundle, "first_seen_origin")

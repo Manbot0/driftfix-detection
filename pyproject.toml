@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deadreckon-detection"
+version = "0.1.0"
+description = "Behavioural, stateful AWS IR detection -- thresholds, baselines, and cross-event correlation the deterministic deadreckon engines deliberately exclude. Transparent and reproducible; no ML."
+requires-python = ">=3.10"
+dependencies = ["mcp>=2.4.1"]
+authors = [{ name = "Manbot0" }]
+
+[project.scripts]
+deadreckon-detection = "deadreckon_detection.server:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
