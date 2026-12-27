@@ -100,6 +100,49 @@ class ParsedEvent:
                 and self.name == "ConsoleLogin"
                 and (self.console_login_result or "").lower() == "failure")
 
+    @property
+    def user_agent(self) -> str | None:
+        """CloudTrail `userAgent`: the client/SDK/CLI that made the call.
+
+        Watched for anomalous tooling (a new SDK/CLI for a principal that always
+        used one before). Verified present in the CloudTrail record contents."""
+        val = self.raw.get("userAgent")
+        return val if isinstance(val, str) and val else None
+
+    @property
+    def access_key_id(self) -> str | None:
+        """`userIdentity.accessKeyId`: the key that signed the request.
+
+        Often empty for console actions. Used to spot one credential appearing from
+        many source IPs (sharing/theft)."""
+        identity = self.raw.get("userIdentity")
+        if isinstance(identity, dict):
+            val = identity.get("accessKeyId")
+            if isinstance(val, str) and val:
+                return val
+        return None
+
+    @property
+    def assumed_account_id(self) -> str | None:
+        """For AssumeRole: the AWS account of the target role, parsed from
+        `requestParameters.roleArn` (arn:aws:iam::<ACCOUNT>:role/...).
+
+        Used to flag a principal assuming a role in an account it never targeted
+        before. Returns None when there is no parseable roleArn."""
+        if self.event_source != "sts.amazonaws.com" or self.name != "AssumeRole":
+            return None
+        params = self.raw.get("requestParameters")
+        if not isinstance(params, dict):
+            return None
+        arn = params.get("roleArn")
+        if not isinstance(arn, str):
+            return None
+        parts = arn.split(":")
+        # arn:aws:iam::<account>:role/<name>  -> index 4 is the account id
+        if len(parts) >= 5 and parts[2] == "iam" and parts[4].isdigit():
+            return parts[4]
+        return None
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "event_id": self.event_id,

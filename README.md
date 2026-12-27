@@ -78,7 +78,16 @@ and offline**, passed in through `config`:
   geo database for the IPs in the log set. An IP with no entry is reported as
   **unresolved and skipped**, never guessed.
 
-## Detectors
+## Detectors: three sources, 100+ in total
+
+The engine runs **100+ behavioural detectors** from three sources. `list_detectors`
+returns the full set with a `source` tag and summary counts (`by_source`,
+`by_severity`); breadth comes from **data, not copy-pasted code**.
+
+### 1. Core detectors (hand-written)
+
+Seven bespoke detectors whose logic doesn't fit a generic template (geo
+arithmetic, login outcomes, S3 object semantics):
 
 | id | Severity | Fires when | Key config |
 |---|---|---|---|
@@ -90,10 +99,57 @@ and offline**, passed in through `config`:
 | `first_seen_origin` | medium | a known principal acts from a region/ASN outside its baseline | `first_seen.known_regions`, `first_seen.known_asns`, `asn_map` |
 | `impossible_travel` | high | successful `ConsoleLogin`s too far apart, too fast | `travel.max_speed_kmh`, `travel.min_distance_km`, `geo_map` |
 
-> Defaults are conservative starting points (100 reads / 5 min; 50 deletes / min;
-> 5 failed logins / 10 min; 15 denials / 5 min; 900 km/h), **not tuned truths** —
-> tune them to your environment. Call `detection_config_schema` to see every knob
-> and its default.
+### 2. The data-table family — 100+ sensitive API families
+
+The bulk of the breadth. A committed, versioned catalog
+([`detector_tables/api_families.json`](src/driftfix_detection/detector_tables/api_families.json))
+lists **one row per (sensitive API family × behavioural lens)** — across ~48 AWS
+services — and `tables.py` instantiates **one concrete detector per row**. This is
+exactly how `driftfix` core scaled to hundreds of playbooks: by adding *data*, not
+functions. Three lenses:
+
+- **`volume`** — mass reads / enumeration / exfil / invocation; *how many* is the
+  signal (e.g. `secretsmanager_secret_exfiltration_volume`, `iam_enumeration_volume`,
+  `kms_bulk_decrypt_volume`, `sts_assumerole_fanout_volume`).
+- **`rate`** — destruction / abuse bursts in a short window; *how fast* is the
+  signal (e.g. `backup_recovery_destruction_rate`, `ses_outbound_email_abuse_rate`).
+- **`first_seen`** — a principal performing a sensitive family **for the first
+  time** vs a per-family baseline; *novelty* is the signal (e.g.
+  `cloudtrail_logging_disabled_first_seen`, `kms_key_destruction_first_seen`).
+
+Every row carries its event source, event names, severity, and — for windowed rows
+— its default window/threshold **as catalog data** (overridable per id via
+`table.overrides`; never a constant in code). Each finding still names its family,
+the number it crossed (or the baseline it was absent from), and the window. Event
+sources/names derive from the family's **verified** core spec corpus plus the AWS
+CloudTrail docs — see
+[`detector_tables/README.md`](src/driftfix_detection/detector_tables/README.md).
+
+### 3. Correlation detectors (cross-event)
+
+Ten hand-written detectors for signals that live in the *relationship between
+events* — the part no table can express:
+
+| id | Severity | Fires when |
+|---|---|---|
+| `failed_login_then_success` | critical | failed console logins then a **success** for the same principal in-window (brute force that worked) |
+| `access_denied_then_allowed` | high | a principal denied an action, then performs that **exact action successfully** (privilege gained) |
+| `disable_logging_then_activity` | critical | logging/monitoring disabled, then more activity by the same principal (blinded then acted) |
+| `create_credential_then_new_principal` | high | an IAM credential created, then a **never-before-seen** principal starts acting |
+| `shared_ip_many_principals` | high | one source IP driving ≥ N distinct principals in a window |
+| `access_key_many_ips` | high | one `accessKeyId` signing from ≥ N distinct IPs in a window (shared/stolen key) |
+| `principal_service_spread` | medium | one principal touching ≥ N distinct services in a window (lateral spread) |
+| `principal_region_spread` | medium | one principal acting in ≥ N distinct regions in a window (spraying) |
+| `first_seen_user_agent` | medium | a `userAgent` outside a principal's baseline (new tooling) |
+| `first_seen_assumed_account` | high | `AssumeRole` into an account outside a principal's baseline (lateral movement) |
+
+> All thresholds/windows live in `config` (`correlation.*`), and the first-seen
+> variants are **baseline-gated** — they abstain, and say so in coverage, without
+> `correlation.known_user_agents` / `known_assumed_accounts`.
+
+> Defaults throughout are conservative starting points, **not tuned truths** — tune
+> them to your environment. Call `detection_config_schema` to see every knob and its
+> default, and `list_detectors` to see all 100+ with their sources.
 
 ### AWS field notes (verified against live docs)
 
@@ -332,15 +388,17 @@ four components in isolation and combined, with the empty and single-low edges.
 
 ## Status
 
-Early but real: seven behavioural detectors (volume exfil, bulk-delete rate,
-failed-login brute force, high-rate AccessDenied enumeration, first-seen
-principal, new region/ASN origin, impossible travel) over a read-only, offline
-local-files source, all behind an explicit `DetectionConfig`, plus a
-deterministic, explainable [incident scorer](#scoring-how-alarmed-should-i-be) over
-the findings, and [`COVERAGE.md`](COVERAGE.md) — an honest map of every GuardDuty
-finding type to what this family can and cannot reproduce. Next: a
-CloudWatch/Athena-backed source
-feeding the same detectors, and more correlated scenarios.
+Real and broad: **100+ behavioural detectors** across three sources — 7
+hand-written core detectors, a 130-row data-table family spanning ~48 AWS services
+(volume / rate / first-seen, driven by a committed catalog), and 10 cross-event
+correlation detectors (sequence, cross-principal, breadth, first-seen variants) —
+all over a read-only, offline local-files source and behind an explicit
+`DetectionConfig`; a deterministic, explainable
+[incident scorer](#scoring-how-alarmed-should-i-be) over the findings; and
+[`COVERAGE.md`](COVERAGE.md), an honest map of every GuardDuty finding type to what
+this family can and cannot reproduce. Next: a CloudWatch/Athena-backed source
+feeding the same detectors, and wiring the new detector ids into the scorer's
+kill-chain tactic map.
 
 ## License
 

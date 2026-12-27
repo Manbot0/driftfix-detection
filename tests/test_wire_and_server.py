@@ -79,11 +79,18 @@ def test_untimed_event_excluded_and_reported(tmp_path):
 def test_server_module_imports_and_lists_detectors():
     from driftfix_detection import server
     assert server.mcp is not None
-    listed = server.list_detectors()["detectors"]
-    ids = {d["id"] for d in listed}
-    assert ids == {"high_volume_s3_get", "bulk_s3_delete", "first_seen_principal",
-                   "first_seen_origin", "impossible_travel",
-                   "failed_login_bruteforce", "high_rate_access_denied"}
+    r = server.list_detectors()
+    ids = {d["id"] for d in r["detectors"]}
+    # the seven hand-written core detectors are always present
+    assert {"high_volume_s3_get", "bulk_s3_delete", "first_seen_principal",
+            "first_seen_origin", "impossible_travel",
+            "failed_login_bruteforce", "high_rate_access_denied"} <= ids
+    # breadth: the data-table family pushes the engine past 100 detectors
+    assert r["total"] >= 100
+    assert r["by_source"]["core"] == 7
+    assert r["by_source"]["table"] >= 90
+    assert r["by_source"]["correlation"] >= 8
+    assert r["total"] == len(ids)  # ids unique across all sources
 
 
 def test_detector_ids_unique_and_schema_tool_runs():

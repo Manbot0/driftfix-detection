@@ -21,7 +21,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-driftfix_detection = ["scoring_data/*.json"]
+driftfix_detection = ["detector_tables/*.json", "scoring_data/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

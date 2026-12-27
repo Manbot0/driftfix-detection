@@ -21,19 +21,33 @@ from .local_source import load_events
 mcp = MCPServer("driftfix-detection")
 
 
+def _counts_by(attr: str) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for d in DETECTORS:
+        key = getattr(d, attr)
+        key = key.value if hasattr(key, "value") else key
+        out[key] = out.get(key, 0) + 1
+    return out
+
+
 @mcp.tool()
 def scan_local_logs(path: str, config: dict[str, Any] | None = None,
                     max_files: int = 10_000, max_events: int = 1_000_000) -> dict[str, Any]:
     """Scan CloudTrail logs on disk with the behavioural detectors (read-only, offline).
 
     Reads `.json` / `.json.gz` CloudTrail files under `path`, parses their records,
-    and runs the stateful behavioural detectors (high-volume S3 read, bulk-delete
-    rate, first-time-seen principal, new source region/ASN, impossible travel,
-    failed-login brute force, and high-rate AccessDenied enumeration).
-    Unlike the deterministic engines, these use thresholds and baselines -- all
-    supplied in `config` -- but every finding names the number it crossed and
-    carries its evidence, and the same inputs + same config always produce the
-    same findings. No AWS credentials, no network.
+    and runs every behavioural detector: the hand-written core set (S3 volume,
+    bulk-delete, impossible travel, brute force, AccessDenied, first-seen
+    principal/origin), the data-table family (100+ sensitive API families, each a
+    volume/rate/first-seen detector driven by the committed catalog), and the
+    cross-event correlation detectors (failed-login->success, denied->allowed,
+    disable-logging->act, credential-created->new-principal, shared IP across
+    principals, one key across IPs, service/region spread, first-seen userAgent /
+    assumed account). Unlike the deterministic engines, these use thresholds and
+    baselines -- all supplied in `config` -- but every finding names the number it
+    crossed (or the baseline it was absent from) and carries its evidence, and the
+    same inputs + same config + same catalog always produce the same findings. No
+    AWS credentials, no network.
 
     Args:
         path: File or directory of CloudTrail logs (the {"Records": [...]} shape).
@@ -57,16 +71,21 @@ def scan_local_logs(path: str, config: dict[str, Any] | None = None,
 def list_detectors() -> dict[str, Any]:
     """List the behavioural detectors this server runs.
 
-    Returns each detector's id, title, severity, what it keys on, the config
-    thresholds it reads, and whether it needs an operator-supplied baseline to
-    fire (baseline-needing detectors abstain, transparently, when none is given).
+    Returns each detector's id, title, severity, source (core | table |
+    correlation), what it keys on, the config thresholds it reads, and whether it
+    needs an operator-supplied baseline to fire (baseline-needing detectors
+    abstain, transparently, when none is given), plus summary counts.
     """
     return {
+        "total": len(DETECTORS),
+        "by_source": _counts_by("source"),
+        "by_severity": _counts_by("severity"),
         "detectors": [
             {
                 "id": d.id,
                 "title": d.title,
                 "severity": d.severity.value,
+                "source": d.source,
                 "keys_on": d.keys_on,
                 "thresholds": list(d.thresholds),
                 "needs_baseline": d.needs_baseline,
@@ -95,6 +114,12 @@ def detection_config_schema() -> dict[str, Any]:
                        "first_seen_principal abstains.",
             "first_seen.known_regions / known_asns": "Per-principal baselines "
                        "(principal -> list); a principal with no entry is not evaluated.",
+            "table.overrides": "Per-row {window_seconds, min_count} override, keyed by "
+                       "the table detector id; unset rows use the catalog's own default.",
+            "table.known_family_principals": "Baseline principals per table family id; a "
+                       "family with no baseline => its first-seen row abstains.",
+            "correlation.known_user_agents / known_assumed_accounts": "Per-principal "
+                       "baselines for the first-seen correlation detectors; empty => abstain.",
         },
     }
 

@@ -1,0 +1,1992 @@
+{
+  "schema": "driftfix-detection/api-families/1",
+  "description": "Behavioural detector catalog: one row per (sensitive API family x lens). Event sources/names derive from the family's verified core spec corpus and AWS CloudTrail docs. Breadth comes from this data, not copy-pasted code.",
+  "patterns": {
+    "volume": "sliding-window count per principal; high count => mass access/enumeration/exfil",
+    "rate": "sliding-window count per principal; short window => destruction/abuse burst",
+    "first_seen": "principal performing the family for the first time vs a per-family baseline (abstains without one)"
+  },
+  "rows": [
+    {
+      "id": "acm_certificate_export_first_seen",
+      "family": "acm_certificate_export",
+      "title": "ACM certificate export (first-time use)",
+      "event_source": "acm.amazonaws.com",
+      "event_names": [
+        "ExportCertificate"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "ExportCertificate returns the certificate chain and the private key (for ACM private-CA-issued certificates) -- direct key-material exfiltration enabling impersonation / interception. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "agentcore_credential_provider_setup_first_seen",
+      "family": "agentcore_credential_provider_setup",
+      "title": "AGENTCORE credential provider setup (first-time use)",
+      "event_source": "bedrock-agentcore.amazonaws.com",
+      "event_names": [
+        "CreateApiKeyCredentialProvider",
+        "CreateOauth2CredentialProvider",
+        "CreateWorkloadIdentity"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "AgentCore Identity credential providers and workload identities store the API keys / OAuth tokens an agent uses to reach external services. Creating one lets an attacker wire the agent to attacker-controlled credentials or stage stored secrets -- credential access and persistence. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "agentcore_runtime_backdoor_first_seen",
+      "family": "agentcore_runtime_backdoor",
+      "title": "AGENTCORE runtime backdoor (first-time use)",
+      "event_source": "bedrock-agentcore.amazonaws.com",
+      "event_names": [
+        "CreateAgentRuntime",
+        "CreateAgentRuntimeEndpoint",
+        "CreateGateway",
+        "UpdateAgentRuntime"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "CreateAgentRuntime (management, logged by default) records the execution roleArn and container image URI. An attacker who can create a runtime from their own image and pass a role runs code with that role's permissions -- execution and persistence in one call. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "apigateway_api_backdoor_first_seen",
+      "family": "apigateway_api_backdoor",
+      "title": "APIGATEWAY api backdoor (first-time use)",
+      "event_source": "apigateway.amazonaws.com",
+      "event_names": [
+        "CreateRestApi",
+        "ImportRestApi",
+        "CreateApi",
+        "PutIntegration",
+        "PutMethod",
+        "CreateDeployment"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating or importing an API and wiring an integration/method can publish a public front door to internal services or invoke a function with no (or weak) authorization. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "apigateway_authorizer_tampering_first_seen",
+      "family": "apigateway_authorizer_tampering",
+      "title": "APIGATEWAY authorizer tampering (first-time use)",
+      "event_source": "apigateway.amazonaws.com",
+      "event_names": [
+        "CreateAuthorizer",
+        "UpdateAuthorizer",
+        "DeleteAuthorizer"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Authorizers (Lambda, JWT, or Cognito) are the authorization layer in front of API methods. Deleting an authorizer, or repointing/weakening one via create/update, lets an actor strip or subvert auth so requests reach the backend unauthenticated -- an access-control bypass on an existing API. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "athena_federated_catalog_connector_first_seen",
+      "family": "athena_federated_catalog_connector",
+      "title": "ATHENA federated catalog connector (first-time use)",
+      "event_source": "athena.amazonaws.com",
+      "event_names": [
+        "CreateDataCatalog"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Registering a data catalog of type LAMBDA wires Athena to a connector function in the account. An attacker who registers one -- or points it at a function they control -- gets code execution under that Lambda's role and can reach data sources the connector sees, beyond the S3 lake. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "athena_query_exfiltration_volume",
+      "family": "athena_query_exfiltration",
+      "title": "ATHENA query exfiltration (mass use)",
+      "event_source": "athena.amazonaws.com",
+      "event_names": [
+        "StartQueryExecution"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "StartQueryExecution reads data-lake contents and writes results to an S3 output location -- a direct read/exfiltration path, especially from a principal that does not normally query. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "athena_workgroup_tampering_first_seen",
+      "family": "athena_workgroup_tampering",
+      "title": "ATHENA workgroup tampering (first-time use)",
+      "event_source": "athena.amazonaws.com",
+      "event_names": [
+        "CreateWorkGroup",
+        "UpdateWorkGroup"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating or updating a workgroup can point query results at an attacker-controlled bucket or disable output-location enforcement -- turning every subsequent query into exfiltration. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "backup_immutability_weakening_first_seen",
+      "family": "backup_immutability_weakening",
+      "title": "BACKUP immutability weakening (first-time use)",
+      "event_source": "backup.amazonaws.com",
+      "event_names": [
+        "DeleteBackupVaultLockConfiguration",
+        "PutBackupVaultAccessPolicy",
+        "UpdateRecoveryPointLifecycle"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Removing the vault lock, opening the vault access policy, or shortening recovery-point lifecycle makes backups deletable or expires them early -- clearing the way for destruction. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "backup_recovery_destruction_rate",
+      "family": "backup_recovery_destruction",
+      "title": "BACKUP recovery destruction (burst)",
+      "event_source": "backup.amazonaws.com",
+      "event_names": [
+        "DeleteRecoveryPoint",
+        "DeleteBackupVault",
+        "DeleteBackupPlan",
+        "StopBackupJob"
+      ],
+      "pattern": "rate",
+      "severity": "critical",
+      "window_seconds": 120,
+      "min_count": 5,
+      "rationale": "Deleting recovery points, vaults, or plans -- or stopping backup jobs -- removes the ability to restore. This is the anti-recovery step that precedes or accompanies extortion. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "bedrock_invocation_logging_tampering_first_seen",
+      "family": "bedrock_invocation_logging_tampering",
+      "title": "BEDROCK invocation logging tampering (first-time use)",
+      "event_source": "bedrock.amazonaws.com",
+      "event_names": [
+        "DeleteModelInvocationLoggingConfiguration",
+        "PutModelInvocationLoggingConfiguration"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Deleting or changing model-invocation logging hides prompts, responses, and invocation volume -- defense evasion that corresponds to GuardDuty DefenseEvasion:IAMUser/BedrockLoggingDisabled. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "bedrock_llmjacking_invocation_volume",
+      "family": "bedrock_llmjacking_invocation",
+      "title": "BEDROCK llmjacking invocation (mass use)",
+      "event_source": "bedrock.amazonaws.com",
+      "event_names": [
+        "InvokeModel",
+        "InvokeModelWithResponseStream",
+        "Converse",
+        "ConverseStream"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "Stolen credentials invoking foundation models to run up cost or exfiltrate model access. The behaviour is the invocation itself; these are management events, visible without data-event logging. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "bedrock_model_enumeration_volume",
+      "family": "bedrock_model_enumeration",
+      "title": "BEDROCK model enumeration (mass use)",
+      "event_source": "bedrock.amazonaws.com",
+      "event_names": [
+        "ListFoundationModels",
+        "GetFoundationModelAvailability",
+        "GetModelInvocationLoggingConfiguration"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "Listing models and reading logging configuration is how an attacker checks what a stolen key can reach before invoking. Often paired with InvokeModel calls failing AccessDenied/ValidationException. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "bedrockmantle_mantle_inference_abuse_volume",
+      "family": "bedrockmantle_mantle_inference_abuse",
+      "title": "BEDROCKMANTLE mantle inference abuse (mass use)",
+      "event_source": "bedrock-mantle.amazonaws.com",
+      "event_names": [
+        "CreateInference"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "CreateInference on the Mantle endpoint is model invocation via OpenAI/Anthropic-compatible APIs or API keys. Unexpected use is LLMjacking (stolen-credential model abuse / cost) on a path that classic bedrock.amazonaws.com detections do not see. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "cloudformation_cfn_extension_backdoor_first_seen",
+      "family": "cloudformation_cfn_extension_backdoor",
+      "title": "CLOUDFORMATION cfn extension backdoor (first-time use)",
+      "event_source": "cloudformation.amazonaws.com",
+      "event_names": [
+        "RegisterType",
+        "ActivateType",
+        "SetTypeConfiguration"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Registering a private resource type/module/hook or activating a third-party extension, then setting its configuration, lets attacker-controlled code run inside CloudFormation stack operations under the service's permissions -- a stealthy code-execution and persistence path that rides along with normal IaC activity. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cloudformation_stackset_fanout_first_seen",
+      "family": "cloudformation_stackset_fanout",
+      "title": "CLOUDFORMATION stackset fanout (first-time use)",
+      "event_source": "cloudformation.amazonaws.com",
+      "event_names": [
+        "CreateStackSet",
+        "CreateStackInstances",
+        "UpdateStackSet"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "StackSets push a stack to many accounts/regions at once -- an attacker with management/delegated-admin access can use them for organization-wide lateral movement and persistence. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cloudfront_edge_function_injection_first_seen",
+      "family": "cloudfront_edge_function_injection",
+      "title": "CLOUDFRONT edge function injection (first-time use)",
+      "event_source": "cloudfront.amazonaws.com",
+      "event_names": [
+        "CreateFunction",
+        "UpdateFunction",
+        "PublishFunction"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "CloudFront Functions run on viewer requests/responses at every edge location. An actor who creates, edits, then publishes a function can inject code that silently redirects viewers, rewrites requests, or skims request data before it reaches the origin -- edge-resident persistence and in-path interception. (Binding the function to a distribution is a separate UpdateDistribution call, already covered; this family is the code lifecycle itself.) A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cloudtrail_lake_ingestion_stopped_first_seen",
+      "family": "cloudtrail_lake_ingestion_stopped",
+      "title": "CLOUDTRAIL lake ingestion stopped (first-time use)",
+      "event_source": "cloudtrail.amazonaws.com",
+      "event_names": [
+        "StopEventDataStoreIngestion"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Pausing ingestion on an event data store stops new events flowing into CloudTrail Lake while the store and its trails still look healthy. It is the Lake-side equivalent of stopping a trail and blinds any detection that queries Lake. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cloudtrail_logging_disabled_first_seen",
+      "family": "cloudtrail_logging_disabled",
+      "title": "CLOUDTRAIL logging disabled (first-time use)",
+      "event_source": "cloudtrail.amazonaws.com",
+      "event_names": [
+        "StopLogging",
+        "DeleteTrail",
+        "DeleteEventDataStore"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Stopping logging or deleting a trail removes the primary record of activity -- almost always malicious and worth immediate attention. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cloudtrail_trail_tampering_first_seen",
+      "family": "cloudtrail_trail_tampering",
+      "title": "CLOUDTRAIL trail tampering (first-time use)",
+      "event_source": "cloudtrail.amazonaws.com",
+      "event_names": [
+        "UpdateTrail",
+        "PutEventSelectors"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Changing a trail (e.g. off multi-region/global) or rewriting event selectors can silently exclude the attacker's activity from the log while the trail still appears healthy. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cloudwatchlogs_log_deletion_first_seen",
+      "family": "cloudwatchlogs_log_deletion",
+      "title": "CLOUDWATCHLOGS log deletion (first-time use)",
+      "event_source": "logs.amazonaws.com",
+      "event_names": [
+        "DeleteLogGroup",
+        "DeleteLogStream"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Deleting a log group or stream destroys the record of what happened -- classic anti-forensics after an intrusion. The data is not recoverable once gone. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cloudwatchlogs_log_exfiltration_first_seen",
+      "family": "cloudwatchlogs_log_exfiltration",
+      "title": "CLOUDWATCHLOGS log exfiltration (first-time use)",
+      "event_source": "logs.amazonaws.com",
+      "event_names": [
+        "PutSubscriptionFilter",
+        "PutDestination"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "A subscription filter streams matching log events in real time to a Kinesis stream, Lambda, or cross-account destination. Pointed at an attacker-controlled sink it is a live exfiltration channel for everything the log group receives. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "codebuild_source_credential_import_first_seen",
+      "family": "codebuild_source_credential_import",
+      "title": "CODEBUILD source credential import (first-time use)",
+      "event_source": "codebuild.amazonaws.com",
+      "event_names": [
+        "ImportSourceCredentials"
+      ],
+      "pattern": "first_seen",
+      "severity": "medium",
+      "rationale": "ImportSourceCredentials stores a GitHub/Bitbucket token for CodeBuild. An attacker can plant their own token (to pull malicious source) or this can mark theft/replacement of the account's source credentials. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cognito_admin_user_manipulation_first_seen",
+      "family": "cognito_admin_user_manipulation",
+      "title": "COGNITO admin user manipulation (first-time use)",
+      "event_source": "cognito-idp.amazonaws.com",
+      "event_names": [
+        "AdminCreateUser",
+        "AdminSetUserPassword",
+        "AdminAddUserToGroup",
+        "AdminUpdateUserAttributes",
+        "AdminResetUserPassword",
+        "AdminEnableUser"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "With admin credentials, creating a pool user, setting its password, or adding it to a group plants a backdoor identity or elevates one. The behaviour is the admin mutation of the directory. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cognito_federated_account_takeover_first_seen",
+      "family": "cognito_federated_account_takeover",
+      "title": "COGNITO federated account takeover (first-time use)",
+      "event_source": "cognito-idp.amazonaws.com",
+      "event_names": [
+        "AdminLinkProviderForUser"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "AdminLinkProviderForUser attaches a third-party (federated) identity to an existing user-pool account, so an attacker who controls that external identity can sign in as the targeted -- potentially administrative -- user. Distinct from adding a new IdP: this hijacks a specific existing account. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "cognito_federation_injection_first_seen",
+      "family": "cognito_federation_injection",
+      "title": "COGNITO federation injection (first-time use)",
+      "event_source": "cognito-idp.amazonaws.com",
+      "event_names": [
+        "CreateIdentityProvider",
+        "UpdateIdentityProvider"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Adding or editing a federated identity provider on a user pool lets an external IdP mint pool identities -- a durable federated backdoor. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "config_recorder_disabled_first_seen",
+      "family": "config_recorder_disabled",
+      "title": "CONFIG recorder disabled (first-time use)",
+      "event_source": "config.amazonaws.com",
+      "event_names": [
+        "StopConfigurationRecorder",
+        "DeleteConfigurationRecorder",
+        "DeleteDeliveryChannel"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Stopping or deleting the configuration recorder or delivery channel halts the record of resource changes -- blinding drift and change detection. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "connect_toll_fraud_rate",
+      "family": "connect_toll_fraud",
+      "title": "CONNECT toll fraud (burst)",
+      "event_source": "connect.amazonaws.com",
+      "event_names": [
+        "StartOutboundVoiceContact",
+        "StartOutboundChatContact",
+        "StartTaskContact",
+        "ClaimPhoneNumber",
+        "AssociatePhoneNumberContactFlow"
+      ],
+      "pattern": "rate",
+      "severity": "high",
+      "window_seconds": 120,
+      "min_count": 10,
+      "rationale": "Driving outbound voice/chat/task contacts, or claiming new phone numbers, is the toll-fraud pattern -- it turns the contact center into a billing-abuse and premium-rate-fraud engine. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "datasync_exfiltration_task_first_seen",
+      "family": "datasync_exfiltration_task",
+      "title": "DATASYNC exfiltration task (first-time use)",
+      "event_source": "datasync.amazonaws.com",
+      "event_names": [
+        "CreateLocationS3",
+        "CreateLocationSmb",
+        "CreateLocationNfs",
+        "CreateLocationObjectStorage",
+        "CreateTask",
+        "StartTaskExecution",
+        "UpdateTask"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating a location (especially an S3/SMB/NFS/object destination the attacker controls) plus a task, then StartTaskExecution, copies large volumes of data out of the account. This is a documented DataSync exfiltration technique. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "dynamodb_global_table_replica_added_first_seen",
+      "family": "dynamodb_global_table_replica_added",
+      "title": "DYNAMODB global table replica added (first-time use)",
+      "event_source": "dynamodb.amazonaws.com",
+      "event_names": [
+        "CreateGlobalTable",
+        "UpdateGlobalTable"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating a global table or adding a replica continuously replicates the table's items into another Region. An attacker can use a Region where their access is harder to see to obtain and retain a live copy of the data. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "dynamodb_resource_policy_exposure_first_seen",
+      "family": "dynamodb_resource_policy_exposure",
+      "title": "DYNAMODB resource policy exposure (first-time use)",
+      "event_source": "dynamodb.amazonaws.com",
+      "event_names": [
+        "PutResourcePolicy"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Attaching a resource-based policy to a table or stream can grant another AWS account or a broad principal read/write access to the data. This is a cross-account exposure and privilege-escalation path that needs no change to IAM principals in the account. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "dynamodb_table_exfiltration_volume",
+      "family": "dynamodb_table_exfiltration",
+      "title": "DYNAMODB table exfiltration (mass use)",
+      "event_source": "dynamodb.amazonaws.com",
+      "event_names": [
+        "ExportTableToPointInTime",
+        "CreateBackup"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "Exporting a table to S3 or creating a backup copies the whole dataset -- a bulk-exfiltration path that needs no item-level reads. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "ec2_flow_log_tampering_first_seen",
+      "family": "ec2_flow_log_tampering",
+      "title": "EC2 flow log tampering (first-time use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "DeleteFlowLogs"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Deleting flow logs is defense evasion -- it removes network-level visibility during an intrusion. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ec2_imds_weakening_first_seen",
+      "family": "ec2_imds_weakening",
+      "title": "EC2 imds weakening (first-time use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "ModifyInstanceMetadataOptions",
+        "ModifyInstanceMetadataDefaults"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Setting HttpTokens back to optional (IMDSv1) or raising the hop limit re-opens the SSRF path to instance-role credentials. The behaviour is the metadata-options change, independent of instance. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ec2_instance_userdata_persistence_first_seen",
+      "family": "ec2_instance_userdata_persistence",
+      "title": "EC2 instance userdata persistence (first-time use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "ModifyInstanceAttribute"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Changing an instance's user data attribute plants a script that the OS runs on the next boot, giving code execution under the instance and its role. The behaviour is the attribute mutation, independent of which instance is targeted. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ec2_key_pair_persistence_first_seen",
+      "family": "ec2_key_pair_persistence",
+      "title": "EC2 key pair persistence (first-time use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "CreateKeyPair",
+        "ImportKeyPair"
+      ],
+      "pattern": "first_seen",
+      "severity": "medium",
+      "rationale": "Creating a key pair, or importing an attacker-held public key, seeds a credential that instances launched afterward will trust for SSH, establishing durable access. Importing a key the attacker already holds the private half of is the stronger signal. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ec2_network_backdoor_first_seen",
+      "family": "ec2_network_backdoor",
+      "title": "EC2 network backdoor (first-time use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "CreateVpcPeeringConnection",
+        "CreateRoute",
+        "ReplaceRoute",
+        "CreateInternetGateway",
+        "AttachInternetGateway",
+        "CreateNatGateway",
+        "CreateVpnConnection",
+        "CreateVpnGateway"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating peering, routes, gateways, or VPN connections can establish a persistent egress or inbound path that bypasses existing controls. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ec2_recon_volume",
+      "family": "ec2_recon",
+      "title": "EC2 recon (mass use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "DescribeInstances",
+        "DescribeSecurityGroups",
+        "DescribeImages",
+        "DescribeSnapshots",
+        "DescribeVolumes",
+        "DescribeVpcs",
+        "DescribeSubnets",
+        "DescribeNetworkInterfaces",
+        "DescribeKeyPairs"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "A burst of EC2 Describe* calls is infrastructure enumeration -- an actor mapping compute, network, and storage before acting. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "ec2_security_group_opening_first_seen",
+      "family": "ec2_security_group_opening",
+      "title": "EC2 security group opening (first-time use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "AuthorizeSecurityGroupIngress",
+        "AuthorizeSecurityGroupEgress",
+        "ModifySecurityGroupRules"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Authorizing new ingress/egress or modifying rules is how an attacker exposes services (SSH/RDP/databases) or opens an egress path. Behaviour = the rule change. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ec2_snapshot_image_sharing_first_seen",
+      "family": "ec2_snapshot_image_sharing",
+      "title": "EC2 snapshot image sharing (first-time use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "ModifySnapshotAttribute",
+        "ModifyImageAttribute",
+        "ResetSnapshotAttribute"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Modifying a snapshot or image attribute to add another account or public access exfiltrates whole volumes/disk images without any object-level read. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ec2_volume_reattachment_exfil_first_seen",
+      "family": "ec2_volume_reattachment_exfil",
+      "title": "EC2 volume reattachment exfil (first-time use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "DetachVolume",
+        "AttachVolume"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Detaching a volume from its instance and attaching it to an attacker-controlled instance lets the data be read offline, bypassing any guest-level access controls on the original host. The behaviour is the attach/detach pair. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ec2_windows_password_retrieval_volume",
+      "family": "ec2_windows_password_retrieval",
+      "title": "EC2 windows password retrieval (mass use)",
+      "event_source": "ec2.amazonaws.com",
+      "event_names": [
+        "GetPasswordData"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "Retrieving the encrypted local administrator password for a Windows instance is a credential-access step; paired with the matching private key it yields interactive access. A spike or retrieval by an unexpected principal is the signal. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "ecr_image_destruction_rate",
+      "family": "ecr_image_destruction",
+      "title": "ECR image destruction (burst)",
+      "event_source": "ecr.amazonaws.com",
+      "event_names": [
+        "BatchDeleteImage",
+        "DeleteRepository"
+      ],
+      "pattern": "rate",
+      "severity": "medium",
+      "window_seconds": 120,
+      "min_count": 20,
+      "rationale": "Bulk image deletion or deleting a repository disrupts deployment and can be an anti-recovery move. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "ecr_registry_replication_exfil_first_seen",
+      "family": "ecr_registry_replication_exfil",
+      "title": "ECR registry replication exfil (first-time use)",
+      "event_source": "ecr.amazonaws.com",
+      "event_names": [
+        "PutReplicationConfiguration"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Setting a registry replication configuration continuously copies images to a destination registry the attacker chooses, including other accounts or regions, exfiltrating container images on an ongoing basis. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ecr_repo_exposure_first_seen",
+      "family": "ecr_repo_exposure",
+      "title": "ECR repo exposure (first-time use)",
+      "event_source": "ecr.amazonaws.com",
+      "event_names": [
+        "SetRepositoryPolicy",
+        "PutRegistryPolicy"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Setting a repository or registry policy can grant other accounts pull (image theft) or push (poisoning) access. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ecs_interactive_command_execution_first_seen",
+      "family": "ecs_interactive_command_execution",
+      "title": "ECS interactive command execution (first-time use)",
+      "event_source": "ecs.amazonaws.com",
+      "event_names": [
+        "ExecuteCommand"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "ECS Exec runs an operator-supplied command inside a running container, giving hands-on-keyboard access under the task role and its network position. Abuse yields command execution without changing the task definition or image. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ecs_malicious_task_first_seen",
+      "family": "ecs_malicious_task",
+      "title": "ECS malicious task (first-time use)",
+      "event_source": "ecs.amazonaws.com",
+      "event_names": [
+        "RegisterTaskDefinition",
+        "RunTask",
+        "StartTask"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Registering a task definition with an attacker image/command and running it executes code under the task role -- crypto-mining or task-role credential theft via the task metadata endpoint. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "efs_data_replication_exfil_first_seen",
+      "family": "efs_data_replication_exfil",
+      "title": "EFS data replication exfil (first-time use)",
+      "event_source": "elasticfilesystem.amazonaws.com",
+      "event_names": [
+        "CreateReplicationConfiguration"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating a replication configuration copies the whole file system to a destination (and region) the attacker can control -- bulk exfiltration. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "efs_filesystem_exposure_first_seen",
+      "family": "efs_filesystem_exposure",
+      "title": "EFS filesystem exposure (first-time use)",
+      "event_source": "elasticfilesystem.amazonaws.com",
+      "event_names": [
+        "PutFileSystemPolicy",
+        "CreateMountTarget",
+        "ModifyMountTargetSecurityGroups"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "A permissive file-system policy, a new mount target, or changed mount-target security groups can make the file system reachable from where the attacker operates. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "eks_cluster_access_backdoor_first_seen",
+      "family": "eks_cluster_access_backdoor",
+      "title": "EKS cluster access backdoor (first-time use)",
+      "event_source": "eks.amazonaws.com",
+      "event_names": [
+        "CreateAccessEntry",
+        "AssociateAccessPolicy",
+        "UpdateAccessEntry"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "EKS access entries map an IAM principal to Kubernetes RBAC. Creating an access entry or associating an access policy can hand an attacker cluster-admin without touching aws-auth. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "eks_pod_identity_privesc_first_seen",
+      "family": "eks_pod_identity_privesc",
+      "title": "EKS pod identity privesc (first-time use)",
+      "event_source": "eks.amazonaws.com",
+      "event_names": [
+        "CreatePodIdentityAssociation",
+        "UpdatePodIdentityAssociation"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "An EKS Pod Identity association binds a Kubernetes service account to an IAM role, delivering that role's credentials to pods; a target role can chain into another account. An attacker who can reach the service account thereby gains the role's permissions. This is the service-account-to-IAM direction, distinct from access entries (IAM principal to RBAC). A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "elb_exposure_routing_first_seen",
+      "family": "elb_exposure_routing",
+      "title": "ELB exposure routing (first-time use)",
+      "event_source": "elasticloadbalancing.amazonaws.com",
+      "event_names": [
+        "CreateLoadBalancer",
+        "CreateListener",
+        "ModifyListener",
+        "CreateRule",
+        "ModifyRule",
+        "SetSecurityGroups"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating a load balancer or changing listeners/rules/security groups can publish internal targets to the internet or route traffic to an attacker-chosen target group. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "elb_listener_tls_cert_swap_first_seen",
+      "family": "elb_listener_tls_cert_swap",
+      "title": "ELB listener tls cert swap (first-time use)",
+      "event_source": "elasticloadbalancing.amazonaws.com",
+      "event_names": [
+        "SetLoadBalancerListenerSSLCertificate",
+        "AddListenerCertificates"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Changing the certificate that terminates a listener's TLS (classic SetLoadBalancerListenerSSLCertificate, or adding a cert to a v2 HTTPS/TLS listener) lets an actor present their own certificate on the endpoint -- enabling interception/impersonation of the encrypted traffic the balancer terminates. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "emr_step_code_execution_first_seen",
+      "family": "emr_step_code_execution",
+      "title": "EMR step code execution (first-time use)",
+      "event_source": "elasticmapreduce.amazonaws.com",
+      "event_names": [
+        "AddJobFlowSteps"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "AddJobFlowSteps submits a step (a script or JAR) that runs on the cluster under its IAM roles -- arbitrary code execution and a path to the cluster's credentials. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "eventbridge_cross_account_bus_access_first_seen",
+      "family": "eventbridge_cross_account_bus_access",
+      "title": "EVENTBRIDGE cross account bus access (first-time use)",
+      "event_source": "events.amazonaws.com",
+      "event_names": [
+        "PutPermission"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "PutPermission opens the event bus to another account, organization, or principal to put or receive events -- a persistent cross-account foothold that is easy to overlook. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "eventbridge_event_exfiltration_channel_first_seen",
+      "family": "eventbridge_event_exfiltration_channel",
+      "title": "EVENTBRIDGE event exfiltration channel (first-time use)",
+      "event_source": "events.amazonaws.com",
+      "event_names": [
+        "CreateApiDestination",
+        "CreateConnection"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "An EventBridge API destination delivers matched events to an arbitrary external HTTPS endpoint, and a connection stores the credentials for it. Together they form a standing channel that streams account events out of AWS. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "eventbridge_persistence_rule_backdoor_first_seen",
+      "family": "eventbridge_persistence_rule_backdoor",
+      "title": "EVENTBRIDGE persistence rule backdoor (first-time use)",
+      "event_source": "events.amazonaws.com",
+      "event_names": [
+        "PutRule",
+        "PutTargets"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "A rule plus a target turns ordinary account activity into a trigger for attacker-controlled code (Lambda, SNS, SQS, Step Functions). It is quiet, survives credential rotation, and re-establishes access on an event the attacker chooses. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "glue_catalog_resource_policy_backdoor_first_seen",
+      "family": "glue_catalog_resource_policy_backdoor",
+      "title": "GLUE catalog resource policy backdoor (first-time use)",
+      "event_source": "glue.amazonaws.com",
+      "event_names": [
+        "PutResourcePolicy",
+        "DeleteResourcePolicy"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "A Data Catalog resource policy can grant another account or principal access to catalog metadata -- the database, table and connection definitions that map where data lives -- a quiet cross-account persistence channel. Deleting the policy instead strips an access guardrail. There is one catalog policy per Region. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "glue_connection_access_volume",
+      "family": "glue_connection_access",
+      "title": "GLUE connection access (mass use)",
+      "event_source": "glue.amazonaws.com",
+      "event_names": [
+        "GetConnection",
+        "GetConnections",
+        "CreateConnection",
+        "UpdateConnection"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "Glue connections store data-store credentials; reading or adding connections can exfiltrate those credentials or wire a job to an attacker data store. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "glue_dev_endpoint_abuse_first_seen",
+      "family": "glue_dev_endpoint_abuse",
+      "title": "GLUE dev endpoint abuse (first-time use)",
+      "event_source": "glue.amazonaws.com",
+      "event_names": [
+        "CreateDevEndpoint",
+        "UpdateDevEndpoint"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "A Glue dev endpoint gives interactive compute running as the Glue role -- a long-known path to run arbitrary code and harvest the role's credentials. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "glue_job_backdoor_first_seen",
+      "family": "glue_job_backdoor",
+      "title": "GLUE job backdoor (first-time use)",
+      "event_source": "glue.amazonaws.com",
+      "event_names": [
+        "CreateJob",
+        "UpdateJob",
+        "StartJobRun"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating or updating a job and running it executes attacker-supplied script under the Glue role -- credential theft or data movement dressed up as ETL. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "guardduty_detector_disabled_first_seen",
+      "family": "guardduty_detector_disabled",
+      "title": "GUARDDUTY detector disabled (first-time use)",
+      "event_source": "guardduty.amazonaws.com",
+      "event_names": [
+        "DeleteDetector",
+        "UpdateDetector",
+        "StopMonitoringMembers",
+        "DisassociateMembers",
+        "DeleteMembers"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Deleting or disabling the detector, or detaching member accounts, turns off threat detection for the account -- a direct defense-evasion move. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "guardduty_finding_suppression_first_seen",
+      "family": "guardduty_finding_suppression",
+      "title": "GUARDDUTY finding suppression (first-time use)",
+      "event_source": "guardduty.amazonaws.com",
+      "event_names": [
+        "CreateFilter",
+        "UpdateFilter",
+        "CreateIPSet",
+        "UpdateIPSet"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Auto-archive filters and trusted-IP sets can hide an attacker's own activity from GuardDuty while the service still appears enabled. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "guardduty_findings_archived_first_seen",
+      "family": "guardduty_findings_archived",
+      "title": "GUARDDUTY findings archived (first-time use)",
+      "event_source": "guardduty.amazonaws.com",
+      "event_names": [
+        "ArchiveFindings"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Archiving findings directly removes them from the default active view, hiding evidence of the attacker's activity without touching the detector or any filter. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "iam_alternate_credential_persistence_first_seen",
+      "family": "iam_alternate_credential_persistence",
+      "title": "IAM alternate credential persistence (first-time use)",
+      "event_source": "iam.amazonaws.com",
+      "event_names": [
+        "UploadSigningCertificate",
+        "UploadSSHPublicKey"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Uploading an X.509 signing certificate or an SSH public key for an IAM user establishes an independent, long-lived authentication path (legacy API signing, CodeCommit over SSH) that survives rotating the user's access keys or password and is easy to overlook. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "iam_backdoor_credentials_first_seen",
+      "family": "iam_backdoor_credentials",
+      "title": "IAM backdoor credentials (first-time use)",
+      "event_source": "iam.amazonaws.com",
+      "event_names": [
+        "CreateAccessKey",
+        "CreateLoginProfile",
+        "UpdateLoginProfile",
+        "CreateUser",
+        "CreateServiceSpecificCredential"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "New access keys, console login profiles, or users give the attacker independent access that survives rotating the original credential. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "iam_compute_role_escalation_first_seen",
+      "family": "iam_compute_role_escalation",
+      "title": "IAM compute role escalation (first-time use)",
+      "event_source": "iam.amazonaws.com",
+      "event_names": [
+        "CreateInstanceProfile",
+        "AddRoleToInstanceProfile"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating an instance profile and binding a privileged IAM role to it lets any compute resource (e.g. EC2) that the attacker can launch inherit that role's permissions via the metadata service -- a quiet privilege-escalation path that leaves no trace on the role or its policies. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "iam_enumeration_volume",
+      "family": "iam_enumeration",
+      "title": "IAM enumeration (mass use)",
+      "event_source": "iam.amazonaws.com",
+      "event_names": [
+        "ListUsers",
+        "ListRoles",
+        "ListPolicies",
+        "ListGroups",
+        "GetAccountAuthorizationDetails",
+        "ListAccessKeys",
+        "ListAttachedUserPolicies",
+        "ListUserPolicies",
+        "GetLoginProfile"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "Bulk IAM read/list calls map the account's identities and permissions -- classic pre-escalation reconnaissance. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "iam_mfa_tampering_first_seen",
+      "family": "iam_mfa_tampering",
+      "title": "IAM mfa tampering (first-time use)",
+      "event_source": "iam.amazonaws.com",
+      "event_names": [
+        "DeactivateMFADevice",
+        "DeleteVirtualMFADevice"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Deactivating or deleting MFA devices removes a key authentication control and often precedes or follows account takeover. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "iam_permissions_boundary_removal_first_seen",
+      "family": "iam_permissions_boundary_removal",
+      "title": "IAM permissions boundary removal (first-time use)",
+      "event_source": "iam.amazonaws.com",
+      "event_names": [
+        "DeleteUserPermissionsBoundary",
+        "DeleteRolePermissionsBoundary",
+        "PutUserPermissionsBoundary",
+        "PutRolePermissionsBoundary"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Removing a permissions boundary (or swapping it for a permissive one) widens the effective permissions of a user or role without changing any attached policy, so a principal that looked constrained silently gains its full policy set -- privilege escalation and defense evasion in one step. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "iam_privilege_escalation_first_seen",
+      "family": "iam_privilege_escalation",
+      "title": "IAM privilege escalation (first-time use)",
+      "event_source": "iam.amazonaws.com",
+      "event_names": [
+        "AttachUserPolicy",
+        "AttachRolePolicy",
+        "AttachGroupPolicy",
+        "PutUserPolicy",
+        "PutRolePolicy",
+        "PutGroupPolicy",
+        "CreatePolicyVersion",
+        "SetDefaultPolicyVersion",
+        "AddUserToGroup"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Attaching managed policies, writing inline policies, publishing and defaulting a new policy version, or adding a principal to a group all grant standing privilege. The behaviour is the grant, independent of which policy or principal. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "iam_trust_tampering_first_seen",
+      "family": "iam_trust_tampering",
+      "title": "IAM trust tampering (first-time use)",
+      "event_source": "iam.amazonaws.com",
+      "event_names": [
+        "UpdateAssumeRolePolicy",
+        "CreateSAMLProvider",
+        "UpdateSAMLProvider",
+        "CreateOpenIDConnectProvider",
+        "UpdateOpenIDConnectProviderThumbprint",
+        "AddClientIDToOpenIDConnectProvider"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Editing a role's trust policy or adding a SAML/OIDC identity provider lets an external principal assume roles -- a durable, low-noise backdoor. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "inspector2_inspector_disabled_first_seen",
+      "family": "inspector2_inspector_disabled",
+      "title": "INSPECTOR2 inspector disabled (first-time use)",
+      "event_source": "inspector2.amazonaws.com",
+      "event_names": [
+        "Disable",
+        "DisableDelegatedAdminAccount"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Disabling Inspector for an account, or disabling the delegated administrator, stops vulnerability scanning -- a direct move to go dark so newly introduced weaknesses are not surfaced. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "kms_bulk_decrypt_volume",
+      "family": "kms_bulk_decrypt",
+      "title": "KMS bulk decrypt (mass use)",
+      "event_source": "kms.amazonaws.com",
+      "event_names": [
+        "Decrypt",
+        "GenerateDataKey",
+        "GenerateDataKeyWithoutPlaintext",
+        "ReEncryptFrom",
+        "ReEncryptTo"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "A spike of Decrypt / GenerateDataKey / ReEncrypt by an unexpected principal indicates data being read or staged for exfiltration. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "kms_imported_key_material_destruction_first_seen",
+      "family": "kms_imported_key_material_destruction",
+      "title": "KMS imported key material destruction (first-time use)",
+      "event_source": "kms.amazonaws.com",
+      "event_names": [
+        "DeleteImportedKeyMaterial"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "For a key created with imported material, DeleteImportedKeyMaterial removes that material immediately -- there is no pending-deletion window like ScheduleKeyDeletion -- rendering everything encrypted under the key instantly unusable. A fast, hard destruction / ransomware signal. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "kms_key_destruction_first_seen",
+      "family": "kms_key_destruction",
+      "title": "KMS key destruction (first-time use)",
+      "event_source": "kms.amazonaws.com",
+      "event_names": [
+        "ScheduleKeyDeletion",
+        "DisableKey",
+        "DisableKeyRotation"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Scheduling key deletion, disabling a key, or disabling rotation makes everything encrypted under it unrecoverable -- a ransomware / destruction signal. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "kms_key_policy_backdoor_first_seen",
+      "family": "kms_key_policy_backdoor",
+      "title": "KMS key policy backdoor (first-time use)",
+      "event_source": "kms.amazonaws.com",
+      "event_names": [
+        "PutKeyPolicy",
+        "CreateGrant"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Rewriting a key policy or creating a grant can let an external principal decrypt data protected by the key -- silent data access without touching the data itself. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "lambda_code_exfiltration_volume",
+      "family": "lambda_code_exfiltration",
+      "title": "LAMBDA code exfiltration (mass use)",
+      "event_source": "lambda.amazonaws.com",
+      "event_names": [
+        "GetFunction"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "GetFunction returns a short-lived pre-signed URL to download the function's deployment package, so it can exfiltrate source code and any hard-coded secrets without altering the function. Unexpected callers or bulk retrieval across functions is the signal. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "lambda_function_backdoor_first_seen",
+      "family": "lambda_function_backdoor",
+      "title": "LAMBDA function backdoor (first-time use)",
+      "event_source": "lambda.amazonaws.com",
+      "event_names": [
+        "CreateFunction",
+        "UpdateFunctionCode",
+        "UpdateFunctionConfiguration",
+        "PublishLayerVersion"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating a function or updating its code/configuration is how an attacker plants persistent, credential-bearing code. The behaviour is the code/config mutation. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "lambda_public_exposure_first_seen",
+      "family": "lambda_public_exposure",
+      "title": "LAMBDA public exposure (first-time use)",
+      "event_source": "lambda.amazonaws.com",
+      "event_names": [
+        "AddPermission",
+        "CreateFunctionUrlConfig",
+        "UpdateFunctionUrlConfig",
+        "AddLayerVersionPermission"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Adding a resource-policy permission, a public function URL, or a layer-version permission lets an outside principal invoke the function or read its layers. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "macie_macie_disabled_first_seen",
+      "family": "macie_macie_disabled",
+      "title": "MACIE macie disabled (first-time use)",
+      "event_source": "macie2.amazonaws.com",
+      "event_names": [
+        "DisableMacie",
+        "UpdateMacieSession"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Disabling Macie, or setting the session status to PAUSED via UpdateMacieSession, stops sensitive-data discovery -- a direct move to blind monitoring before or during S3 exfiltration. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "organizations_account_manipulation_first_seen",
+      "family": "organizations_account_manipulation",
+      "title": "ORGANIZATIONS account manipulation (first-time use)",
+      "event_source": "organizations.amazonaws.com",
+      "event_names": [
+        "CreateAccount",
+        "InviteAccountToOrganization",
+        "RemoveAccountFromOrganization"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating or inviting an account can plant attacker-controlled infrastructure inside the org's trust boundary; removing one can detach it from governance. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "organizations_delegated_admin_abuse_first_seen",
+      "family": "organizations_delegated_admin_abuse",
+      "title": "ORGANIZATIONS delegated admin abuse (first-time use)",
+      "event_source": "organizations.amazonaws.com",
+      "event_names": [
+        "RegisterDelegatedAdministrator",
+        "EnableAWSServiceAccess"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Registering a delegated administrator or enabling trusted service access hands an account control over an org-level service -- durable cross-account persistence. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "organizations_org_governance_teardown_first_seen",
+      "family": "organizations_org_governance_teardown",
+      "title": "ORGANIZATIONS org governance teardown (first-time use)",
+      "event_source": "organizations.amazonaws.com",
+      "event_names": [
+        "DeleteOrganization",
+        "DeleteOrganizationalUnit",
+        "LeaveOrganization"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Deleting the organization or an organizational unit, or a member account leaving on its own, dismantles the governance boundary and the SCPs attached through it -- large-scale destruction of guardrails or detachment of a resource from central control. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "organizations_scp_tampering_first_seen",
+      "family": "organizations_scp_tampering",
+      "title": "ORGANIZATIONS scp tampering (first-time use)",
+      "event_source": "organizations.amazonaws.com",
+      "event_names": [
+        "DetachPolicy",
+        "UpdatePolicy",
+        "DeletePolicy",
+        "DisablePolicyType"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Detaching, editing, deleting, or disabling SCP policy types removes the guardrails that constrain every account in the org -- a prerequisite the attacker clears before broader abuse. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "rds_copy_restored_first_seen",
+      "family": "rds_copy_restored",
+      "title": "RDS copy restored (first-time use)",
+      "event_source": "rds.amazonaws.com",
+      "event_names": [
+        "RestoreDBInstanceToPointInTime",
+        "RestoreDBClusterToPointInTime",
+        "CreateDBInstanceReadReplica"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Restoring an instance or cluster to a point in time, or creating a read replica, provisions a new readable copy of the database that the attacker can place in an environment they control (and optionally make public). This is data exfiltration without reading rows through the application. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "rds_destruction_rate",
+      "family": "rds_destruction",
+      "title": "RDS destruction (burst)",
+      "event_source": "rds.amazonaws.com",
+      "event_names": [
+        "DeleteDBInstance",
+        "DeleteDBCluster",
+        "StopDBInstance",
+        "StopDBCluster"
+      ],
+      "pattern": "rate",
+      "severity": "high",
+      "window_seconds": 120,
+      "min_count": 10,
+      "rationale": "Deleting (especially skipping the final snapshot) or stopping databases is a destruction / extortion signal. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "rds_public_exposure_first_seen",
+      "family": "rds_public_exposure",
+      "title": "RDS public exposure (first-time use)",
+      "event_source": "rds.amazonaws.com",
+      "event_names": [
+        "ModifyDBInstance",
+        "CreateDBInstance",
+        "RestoreDBInstanceFromDBSnapshot",
+        "RestoreDBClusterFromSnapshot"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Making an instance publicly accessible, or restoring a snapshot into a new (attacker-reachable) instance, exposes the data to the internet. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "rds_snapshot_exposure_first_seen",
+      "family": "rds_snapshot_exposure",
+      "title": "RDS snapshot exposure (first-time use)",
+      "event_source": "rds.amazonaws.com",
+      "event_names": [
+        "ModifyDBSnapshotAttribute",
+        "ModifyDBClusterSnapshotAttribute"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Modifying a snapshot attribute to add another account (or 'all') lets an attacker restore your entire database elsewhere -- full data exfiltration without reading a single row. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "rdsdata_data_api_access_volume",
+      "family": "rdsdata_data_api_access",
+      "title": "RDSDATA data api access (mass use)",
+      "event_source": "rdsdata.amazonaws.com",
+      "event_names": [
+        "ExecuteStatement",
+        "BatchExecuteStatement",
+        "BeginTransaction",
+        "CommitTransaction",
+        "ExecuteSql"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "ExecuteStatement / BatchExecuteStatement run arbitrary SQL against the cluster over HTTP. Unexpected Data API use -- especially broad SELECTs or writes -- is direct data access that bypasses normal DB connection paths. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "redshift_audit_logging_disabled_first_seen",
+      "family": "redshift_audit_logging_disabled",
+      "title": "REDSHIFT audit logging disabled (first-time use)",
+      "event_source": "redshift.amazonaws.com",
+      "event_names": [
+        "DisableLogging"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "DisableLogging turns off capture of connection attempts and queries for a cluster, blinding investigators to the SQL an attacker runs -- defense evasion that typically precedes or masks data access. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "redshift_cluster_role_attach_first_seen",
+      "family": "redshift_cluster_role_attach",
+      "title": "REDSHIFT cluster role attach (first-time use)",
+      "event_source": "redshift.amazonaws.com",
+      "event_names": [
+        "ModifyClusterIamRoles"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Attaching an IAM role to a cluster lets COPY/UNLOAD read or write S3 as that role -- a privilege-escalation and exfiltration path from inside SQL. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "redshift_datashare_exfiltration_first_seen",
+      "family": "redshift_datashare_exfiltration",
+      "title": "REDSHIFT datashare exfiltration (first-time use)",
+      "event_source": "redshift.amazonaws.com",
+      "event_names": [
+        "AuthorizeDataShare",
+        "AssociateDataShareConsumer"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Authorizing a datashare and associating an external consumer grants another account or namespace live, continuous read access to warehouse tables -- ongoing data exfiltration that, unlike a snapshot copy, does not move or duplicate data and so is easy to miss. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "redshift_snapshot_sharing_first_seen",
+      "family": "redshift_snapshot_sharing",
+      "title": "REDSHIFT snapshot sharing (first-time use)",
+      "event_source": "redshift.amazonaws.com",
+      "event_names": [
+        "AuthorizeSnapshotAccess",
+        "CreateClusterSnapshot",
+        "CopyClusterSnapshot"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "Authorizing snapshot access to another account (or copying a snapshot out) lets an attacker restore the entire warehouse elsewhere -- full data exfiltration. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "redshift_temp_db_credentials_volume",
+      "family": "redshift_temp_db_credentials",
+      "title": "REDSHIFT temp db credentials (mass use)",
+      "event_source": "redshift.amazonaws.com",
+      "event_names": [
+        "GetClusterCredentials",
+        "GetClusterCredentialsWithIAM"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "GetClusterCredentials / GetClusterCredentialsWithIAM mint short-lived database logins from IAM, letting a principal that holds only control-plane permissions obtain in-database access to query data. A burst, or use by a principal that never normally touches Redshift, is a credential-access signal. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "rekognition_face_collection_abuse_volume",
+      "family": "rekognition_face_collection_abuse",
+      "title": "REKOGNITION face collection abuse (mass use)",
+      "event_source": "rekognition.amazonaws.com",
+      "event_names": [
+        "CreateCollection",
+        "IndexFaces",
+        "SearchFacesByImage",
+        "SearchUsersByImage"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "Creating a collection and indexing or searching faces enables identifying/tracking individuals. Unexpected collection activity is a privacy-abuse and data-misuse signal. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "rekognition_face_data_destruction_rate",
+      "family": "rekognition_face_data_destruction",
+      "title": "REKOGNITION face data destruction (burst)",
+      "event_source": "rekognition.amazonaws.com",
+      "event_names": [
+        "DeleteCollection",
+        "DeleteFaces",
+        "DeleteUser",
+        "DisassociateFaces"
+      ],
+      "pattern": "rate",
+      "severity": "medium",
+      "window_seconds": 120,
+      "min_count": 20,
+      "rationale": "Deleting a collection, deleting indexed faces/users, or breaking user-to-face associations destroys stored biometric data irreversibly. Unexpected deletion is a destruction/availability signal and can be anti-forensic cleanup after a collection was misused for tracking. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "route53_dns_record_tampering_rate",
+      "family": "route53_dns_record_tampering",
+      "title": "ROUTE53 dns record tampering (burst)",
+      "event_source": "route53.amazonaws.com",
+      "event_names": [
+        "ChangeResourceRecordSets"
+      ],
+      "pattern": "rate",
+      "severity": "high",
+      "window_seconds": 120,
+      "min_count": 10,
+      "rationale": "ChangeResourceRecordSets can repoint A/CNAME/MX/NS records to attacker infrastructure -- traffic redirection, mail interception, or subdomain takeover. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "route53_dnssec_tampering_first_seen",
+      "family": "route53_dnssec_tampering",
+      "title": "ROUTE53 dnssec tampering (first-time use)",
+      "event_source": "route53.amazonaws.com",
+      "event_names": [
+        "DisableHostedZoneDNSSEC",
+        "DeactivateKeySigningKey",
+        "DeleteKeySigningKey"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Disabling DNSSEC signing for a hosted zone, or deactivating/deleting its key-signing key, strips the integrity protection that lets resolvers detect forged answers -- clearing the way for DNS spoofing/cache-poisoning against the domain and acting as defense evasion ahead of a record-tampering attack. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "route53_query_logging_disabled_first_seen",
+      "family": "route53_query_logging_disabled",
+      "title": "ROUTE53 query logging disabled (first-time use)",
+      "event_source": "route53.amazonaws.com",
+      "event_names": [
+        "DeleteQueryLoggingConfig"
+      ],
+      "pattern": "first_seen",
+      "severity": "medium",
+      "rationale": "Deleting a hosted zone's query-logging configuration stops Route 53 from recording the DNS queries it answers, removing a source of visibility into resolution activity -- a defense-evasion move that blinds hunting for malicious lookups. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "s3_bucket_exposure_first_seen",
+      "family": "s3_bucket_exposure",
+      "title": "S3 bucket exposure (first-time use)",
+      "event_source": "s3.amazonaws.com",
+      "event_names": [
+        "PutBucketPolicy",
+        "PutBucketAcl",
+        "DeletePublicAccessBlock",
+        "DeleteAccountPublicAccessBlock",
+        "PutBucketPublicAccessBlock",
+        "PutAccountPublicAccessBlock"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Changing a bucket policy or ACL, or removing a public-access block, is how buckets become internet-readable. The behaviour is the exposure change, independent of which bucket. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "s3_bucket_recon_volume",
+      "family": "s3_bucket_recon",
+      "title": "S3 bucket recon (mass use)",
+      "event_source": "s3.amazonaws.com",
+      "event_names": [
+        "ListBuckets",
+        "GetBucketPolicy",
+        "GetBucketAcl",
+        "GetBucketPublicAccessBlock",
+        "GetBucketEncryption",
+        "GetBucketLocation"
+      ],
+      "pattern": "volume",
+      "severity": "medium",
+      "window_seconds": 300,
+      "min_count": 100,
+      "rationale": "Enumerating buckets and their policies/ACLs locates exposed or sensitive data stores -- reconnaissance ahead of exfiltration. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "s3_encryption_tampering_first_seen",
+      "family": "s3_encryption_tampering",
+      "title": "S3 encryption tampering (first-time use)",
+      "event_source": "s3.amazonaws.com",
+      "event_names": [
+        "PutBucketEncryption",
+        "DeleteBucketEncryption"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Changing a bucket's default encryption to an attacker-controlled KMS key (or removing it) supports ransomware and data-access control by the attacker. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "s3_inventory_recon_export_first_seen",
+      "family": "s3_inventory_recon_export",
+      "title": "S3 inventory recon export (first-time use)",
+      "event_source": "s3.amazonaws.com",
+      "event_names": [
+        "PutBucketInventoryConfiguration"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "An S3 Inventory configuration continuously writes a flat-file listing of object keys, sizes, encryption status and ACLs to a destination bucket the operator names. An attacker can point this at a bucket they control to repeatedly harvest object metadata for the whole bucket as stealthy persistence and reconnaissance, without ever touching the objects. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "s3_logging_tampering_first_seen",
+      "family": "s3_logging_tampering",
+      "title": "S3 logging tampering (first-time use)",
+      "event_source": "s3.amazonaws.com",
+      "event_names": [
+        "PutBucketLogging",
+        "PutBucketReplication",
+        "DeleteBucketReplication"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Disabling bucket access logging or altering replication is defense evasion -- it blinds detection or redirects copies of objects. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "sagemaker_notebook_abuse_first_seen",
+      "family": "sagemaker_notebook_abuse",
+      "title": "SAGEMAKER notebook abuse (first-time use)",
+      "event_source": "sagemaker.amazonaws.com",
+      "event_names": [
+        "CreateNotebookInstance",
+        "UpdateNotebookInstance",
+        "CreatePresignedNotebookInstanceUrl"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "A notebook instance runs code as its execution role; a presigned URL grants access to it. A classic path to run arbitrary code and harvest the role's credentials. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "sagemaker_studio_access_first_seen",
+      "family": "sagemaker_studio_access",
+      "title": "SAGEMAKER studio access (first-time use)",
+      "event_source": "sagemaker.amazonaws.com",
+      "event_names": [
+        "CreateDomain",
+        "CreateUserProfile",
+        "CreateApp",
+        "CreatePresignedDomainUrl"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating a Studio domain or user profile, launching an app, or minting a presigned domain URL opens an interactive Studio environment that runs code under an execution role -- a browser-reachable path to code execution and credential theft, where the presigned URL is the direct access grant. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "secretsmanager_secret_enumeration_volume",
+      "family": "secretsmanager_secret_enumeration",
+      "title": "SECRETSMANAGER secret enumeration (mass use)",
+      "event_source": "secretsmanager.amazonaws.com",
+      "event_names": [
+        "ListSecrets",
+        "DescribeSecret",
+        "ListSecretVersionIds",
+        "GetResourcePolicy"
+      ],
+      "pattern": "volume",
+      "severity": "low",
+      "window_seconds": 300,
+      "min_count": 200,
+      "rationale": "Listing secrets and reading their metadata, versions, and resource policies (without yet reading values) is the reconnaissance that precedes targeted credential theft -- it reveals which secrets exist, where they replicate, and who can already reach them. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "secretsmanager_secret_exfiltration_volume",
+      "family": "secretsmanager_secret_exfiltration",
+      "title": "SECRETSMANAGER secret exfiltration (mass use)",
+      "event_source": "secretsmanager.amazonaws.com",
+      "event_names": [
+        "GetSecretValue",
+        "BatchGetSecretValue"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "Reading secret values -- especially many in a short window, or by a principal that does not normally -- is direct credential/token exfiltration. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "secretsmanager_secret_rotation_hijack_first_seen",
+      "family": "secretsmanager_secret_rotation_hijack",
+      "title": "SECRETSMANAGER secret rotation hijack (first-time use)",
+      "event_source": "secretsmanager.amazonaws.com",
+      "event_names": [
+        "RotateSecret",
+        "CancelRotateSecret"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Starting rotation with an attacker-chosen rotation Lambda makes that function read the secret on every rotation (a quiet exfiltration/persistence channel), while cancelling rotation keeps a known-compromised credential valid indefinitely. Both subvert the control meant to limit credential exposure. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "secretsmanager_secret_sharing_backdoor_first_seen",
+      "family": "secretsmanager_secret_sharing_backdoor",
+      "title": "SECRETSMANAGER secret sharing backdoor (first-time use)",
+      "event_source": "secretsmanager.amazonaws.com",
+      "event_names": [
+        "PutResourcePolicy"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Attaching a resource policy can grant another account read access to a secret -- a quiet, persistent exfiltration channel. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "securityhub_securityhub_disabled_first_seen",
+      "family": "securityhub_securityhub_disabled",
+      "title": "SECURITYHUB securityhub disabled (first-time use)",
+      "event_source": "securityhub.amazonaws.com",
+      "event_names": [
+        "DisableSecurityHub",
+        "DisableImportFindingsForProduct"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Disabling Security Hub, or disabling the import of findings from a product (GuardDuty, Inspector, etc.), stops new findings from being aggregated -- a direct move to go dark before or during an intrusion. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ses_outbound_email_abuse_rate",
+      "family": "ses_outbound_email_abuse",
+      "title": "SES outbound email abuse (burst)",
+      "event_source": "ses.amazonaws.com",
+      "event_names": [
+        "SendEmail",
+        "SendRawEmail",
+        "SendTemplatedEmail",
+        "SendBulkEmail",
+        "SendBulkTemplatedEmail",
+        "SendCustomVerificationEmail"
+      ],
+      "pattern": "rate",
+      "severity": "high",
+      "window_seconds": 120,
+      "min_count": 10,
+      "rationale": "Compromised credentials sending spam or phishing on the account's SES reputation. The behaviour is the send volume. Requires SES data-event logging to be visible. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "sns_publish_abuse_rate",
+      "family": "sns_publish_abuse",
+      "title": "SNS publish abuse (burst)",
+      "event_source": "sns.amazonaws.com",
+      "event_names": [
+        "Publish",
+        "PublishBatch"
+      ],
+      "pattern": "rate",
+      "severity": "medium",
+      "window_seconds": 120,
+      "min_count": 20,
+      "rationale": "Publish / PublishBatch to SMS or email endpoints can be abused for spam, smishing, or billing abuse. These are data events, so a quiet result here means data-event logging is off, not that no messages were sent. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "sns_subscription_exfiltration_first_seen",
+      "family": "sns_subscription_exfiltration",
+      "title": "SNS subscription exfiltration (first-time use)",
+      "event_source": "sns.amazonaws.com",
+      "event_names": [
+        "Subscribe"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Subscribing an attacker-controlled email / HTTP(S) / Lambda endpoint to a topic quietly exfiltrates every message published to it. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "sqs_queue_destruction_rate",
+      "family": "sqs_queue_destruction",
+      "title": "SQS queue destruction (burst)",
+      "event_source": "sqs.amazonaws.com",
+      "event_names": [
+        "PurgeQueue",
+        "DeleteQueue"
+      ],
+      "pattern": "rate",
+      "severity": "medium",
+      "window_seconds": 120,
+      "min_count": 20,
+      "rationale": "Purging or deleting a queue destroys in-flight messages and disrupts downstream processing -- a disruption / anti-recovery signal. A burst of these operations by one principal within a short window is scripted abuse or destruction, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "sqs_queue_policy_opening_first_seen",
+      "family": "sqs_queue_policy_opening",
+      "title": "SQS queue policy opening (first-time use)",
+      "event_source": "sqs.amazonaws.com",
+      "event_names": [
+        "SetQueueAttributes",
+        "AddPermission",
+        "CreateQueue"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Changing queue attributes or adding a permission can grant other accounts access to read or send messages -- message theft or injection. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ssm_automation_execution_first_seen",
+      "family": "ssm_automation_execution",
+      "title": "SSM automation execution (first-time use)",
+      "event_source": "ssm.amazonaws.com",
+      "event_names": [
+        "StartAutomationExecution"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Starting an Automation execution runs a multi-step document under an automation role that is often privileged. The automation can invoke runCommand, create or modify resources, and assume roles, giving code execution and privilege escalation on a path separate from document authoring and SendCommand. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ssm_document_tampering_first_seen",
+      "family": "ssm_document_tampering",
+      "title": "SSM document tampering (first-time use)",
+      "event_source": "ssm.amazonaws.com",
+      "event_names": [
+        "CreateDocument",
+        "UpdateDocument",
+        "ModifyDocumentPermission"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating or updating an SSM document, or sharing it, plants reusable automation (including runCommand steps) an attacker can execute later or across accounts. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ssm_maintenance_window_persistence_first_seen",
+      "family": "ssm_maintenance_window_persistence",
+      "title": "SSM maintenance window persistence (first-time use)",
+      "event_source": "ssm.amazonaws.com",
+      "event_names": [
+        "CreateMaintenanceWindow",
+        "RegisterTaskWithMaintenanceWindow"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Registering a RUN_COMMAND or AUTOMATION task with a maintenance window schedules attacker-chosen code to run against targets on a recurring window. It is scheduled persistence that executes later with no further attacker interaction and is easy to overlook. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ssm_parameter_exfiltration_volume",
+      "family": "ssm_parameter_exfiltration",
+      "title": "SSM parameter exfiltration (mass use)",
+      "event_source": "ssm.amazonaws.com",
+      "event_names": [
+        "GetParameter",
+        "GetParameters",
+        "GetParametersByPath"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "Reading parameters -- especially SecureString values or a whole path -- exfiltrates secrets and config an attacker uses to pivot. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "ssm_remote_execution_first_seen",
+      "family": "ssm_remote_execution",
+      "title": "SSM remote execution (first-time use)",
+      "event_source": "ssm.amazonaws.com",
+      "event_names": [
+        "SendCommand",
+        "StartSession",
+        "ResumeSession"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "SendCommand and StartSession execute code or open an interactive shell on managed instances -- direct remote code execution and lateral movement across the fleet. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "ssm_state_manager_persistence_first_seen",
+      "family": "ssm_state_manager_persistence",
+      "title": "SSM state manager persistence (first-time use)",
+      "event_source": "ssm.amazonaws.com",
+      "event_names": [
+        "CreateAssociation",
+        "UpdateAssociation"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "A State Manager association binds a document (including one with runCommand steps) to targets and runs it on a schedule and against instances that newly match the target. This is durable, fleet-wide re-execution that survives reboots -- a persistence and RCE mechanism distinct from one-shot SendCommand. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "sts_assume_root_first_seen",
+      "family": "sts_assume_root",
+      "title": "STS assume root (first-time use)",
+      "event_source": "sts.amazonaws.com",
+      "event_names": [
+        "AssumeRoot"
+      ],
+      "pattern": "first_seen",
+      "severity": "critical",
+      "rationale": "sts:AssumeRoot grants short-term root access to a member account from the management account -- a powerful escalation path that should be rare and tightly scoped. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "sts_assumerole_fanout_volume",
+      "family": "sts_assumerole_fanout",
+      "title": "STS assumerole fanout (mass use)",
+      "event_source": "sts.amazonaws.com",
+      "event_names": [
+        "AssumeRole"
+      ],
+      "pattern": "volume",
+      "severity": "high",
+      "window_seconds": 300,
+      "min_count": 50,
+      "rationale": "A burst of AssumeRole calls by one principal is role fan-out -- walking the account's roles to find privilege or move laterally. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "sts_external_federation_first_seen",
+      "family": "sts_external_federation",
+      "title": "STS external federation (first-time use)",
+      "event_source": "sts.amazonaws.com",
+      "event_names": [
+        "AssumeRoleWithWebIdentity",
+        "AssumeRoleWithSAML"
+      ],
+      "pattern": "first_seen",
+      "severity": "medium",
+      "rationale": "AssumeRoleWithWebIdentity / AssumeRoleWithSAML use an external IdP trust. Unexpected use can mean a rogue IdP (see the IAM trust_tampering scenario) is being exercised. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "sts_federation_token_minting_first_seen",
+      "family": "sts_federation_token_minting",
+      "title": "STS federation token minting (first-time use)",
+      "event_source": "sts.amazonaws.com",
+      "event_names": [
+        "GetFederationToken",
+        "GetSessionToken"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "GetFederationToken and GetSessionToken mint credentials that can outlive or launder the original key; a common step in extending access from a compromised long-term key. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "sts_stolen_credential_recon_volume",
+      "family": "sts_stolen_credential_recon",
+      "title": "STS stolen credential recon (mass use)",
+      "event_source": "sts.amazonaws.com",
+      "event_names": [
+        "GetCallerIdentity",
+        "GetAccessKeyInfo"
+      ],
+      "pattern": "volume",
+      "severity": "low",
+      "window_seconds": 300,
+      "min_count": 200,
+      "rationale": "GetCallerIdentity and GetAccessKeyInfo are a near-universal first move after a key is stolen: the attacker confirms which identity and account the credential belongs to before acting. A burst of these from an unexpected principal, IP, or user-agent is an early-stage signal. A high volume of these calls by one principal within the window is mass access/enumeration, not routine use.",
+      "containment": "Confirm the principal and whether this rate is expected; if not, suspend the principal, scope down the relevant permissions, and review what was accessed or changed in the window."
+    },
+    {
+      "id": "transfer_exfil_server_or_user_first_seen",
+      "family": "transfer_exfil_server_or_user",
+      "title": "TRANSFER exfil server or user (first-time use)",
+      "event_source": "transfer.amazonaws.com",
+      "event_names": [
+        "CreateServer",
+        "CreateUser",
+        "CreateAccess"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Creating a Transfer server, a user, or an access mapping provisions a file-transfer front door onto S3/EFS. An attacker can use it to pull data out of the account over SFTP in a way that looks like ordinary managed transfer. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    },
+    {
+      "id": "transfer_ssh_key_persistence_first_seen",
+      "family": "transfer_ssh_key_persistence",
+      "title": "TRANSFER ssh key persistence (first-time use)",
+      "event_source": "transfer.amazonaws.com",
+      "event_names": [
+        "ImportSshPublicKey"
+      ],
+      "pattern": "first_seen",
+      "severity": "high",
+      "rationale": "Importing an SSH public key onto a Transfer user grants persistent key-based access to the transfer endpoint -- a quiet foothold that survives password changes. A principal performing this for the FIRST time (not in the family baseline) is a strong behavioural signal -- new, sensitive activity for that identity.",
+      "containment": "Confirm with the principal's owner that this first-time action is expected; if not, disable the principal and audit the action's effect."
+    }
+  ]
+}

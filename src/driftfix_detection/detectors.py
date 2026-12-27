@@ -22,62 +22,19 @@ Conventions shared by all detectors:
 
 from __future__ import annotations
 
-from collections import defaultdict
-from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
+from .base import (S3, SIGNIN, Detector, _SAMPLE)
+from .base import by_principal as _by_principal
+from .base import peak_window as _peak_window
+from .base import principals_in as _principals_in
+from .base import timed as _timed
 from .config import DetectionConfig
+from .correlation import CORRELATION_DETECTORS
 from .events import ParsedEvent
 from .evidence import EvidenceBundle, Severity
 from .geo import haversine_km, resolve_asn, resolve_point
-
-_SAMPLE = 25
-
-S3 = "s3.amazonaws.com"
-SIGNIN = "signin.amazonaws.com"
-
-
-# --------------------------------------------------------------------------- #
-# Small, pure helpers
-# --------------------------------------------------------------------------- #
-def _by_principal(events: list[ParsedEvent]) -> dict[str, list[ParsedEvent]]:
-    groups: dict[str, list[ParsedEvent]] = defaultdict(list)
-    for e in events:
-        if e.username:
-            groups[e.username].append(e)
-    return groups
-
-
-def _timed(events: list[ParsedEvent]) -> tuple[list[ParsedEvent], int]:
-    """Events with a parseable epoch, sorted by time; plus the dropped count."""
-    timed = [e for e in events if e.epoch is not None]
-    dropped = len(events) - len(timed)
-    timed.sort(key=lambda e: (e.epoch, e.event_id))
-    return timed, dropped
-
-
-def _peak_window(timed: list[ParsedEvent], window_seconds: int) -> tuple[int, int, int]:
-    """Max events inside any [t, t+window] span. Returns (count, left_idx, right_idx).
-
-    Classic two-pointer over time-sorted events; O(n). Deterministic: ties keep the
-    earliest-starting peak because `right` advances left-to-right and we only
-    replace on a strict increase.
-    """
-    best_count = 0
-    best_left = 0
-    best_right = -1
-    left = 0
-    for right, e in enumerate(timed):
-        while timed[right].epoch - timed[left].epoch > window_seconds:
-            left += 1
-        count = right - left + 1
-        if count > best_count:
-            best_count, best_left, best_right = count, left, right
-    return best_count, best_left, best_right
-
-
-def _principals_in(events: list[ParsedEvent]) -> list[str]:
-    return sorted({e.username for e in events if e.username})
+from .tables import build_table_detectors
 
 
 # --------------------------------------------------------------------------- #
@@ -417,44 +374,52 @@ def detect_high_rate_access_denied(bundle: EvidenceBundle, events: list[ParsedEv
 # --------------------------------------------------------------------------- #
 # Registry (metadata + ordered run list)
 # --------------------------------------------------------------------------- #
-@dataclass(frozen=True)
-class Detector:
-    id: str
-    title: str
-    severity: Severity
-    keys_on: str
-    thresholds: tuple[str, ...]
-    needs_baseline: bool
-    run: Callable[[EvidenceBundle, list[ParsedEvent], DetectionConfig], dict]
-
-
-DETECTORS: tuple[Detector, ...] = (
+# The hand-written "core behavioural" detectors: bespoke logic (geo arithmetic,
+# login outcomes, S3 object semantics) that does not fit the generic table family.
+CORE_DETECTORS: tuple[Detector, ...] = (
     Detector("high_volume_s3_get", "High-volume S3 GetObject (exfiltration)",
              Severity.HIGH, "s3.amazonaws.com GetObject, counted per principal per window",
              ("volume.get_window_seconds", "volume.get_min_count"), False,
-             detect_high_volume_s3_get),
+             detect_high_volume_s3_get, source="core"),
     Detector("bulk_s3_delete", "Bulk S3 object deletion (ransomware rate)",
              Severity.HIGH, "s3.amazonaws.com DeleteObject/DeleteObjects per principal per window",
              ("volume.delete_window_seconds", "volume.delete_min_count"), False,
-             detect_bulk_s3_delete),
+             detect_bulk_s3_delete, source="core"),
     Detector("first_seen_principal", "First-time-seen principal",
              Severity.MEDIUM, "any principal not in the known_principals baseline",
              ("first_seen.known_principals",), True,
-             detect_first_seen_principal),
+             detect_first_seen_principal, source="core"),
     Detector("first_seen_origin", "First-time-seen source region/ASN for a principal",
              Severity.MEDIUM, "region (from event) or ASN (from asn_map) outside a principal's baseline",
              ("first_seen.known_regions", "first_seen.known_asns"), True,
-             detect_first_seen_origin),
+             detect_first_seen_origin, source="core"),
     Detector("impossible_travel", "Impossible travel between console logins",
              Severity.HIGH, "signin.amazonaws.com ConsoleLogin pairs, geo_map + speed",
              ("travel.max_speed_kmh", "travel.min_distance_km", "travel.only_successful"), False,
-             detect_impossible_travel),
+             detect_impossible_travel, source="core"),
     Detector("failed_login_bruteforce", "Failed-console-login burst (brute force)",
              Severity.HIGH, "signin.amazonaws.com ConsoleLogin 'Failure' per principal per window",
              ("rate.failed_login_window_seconds", "rate.failed_login_min_count"), False,
-             detect_failed_login_bruteforce),
+             detect_failed_login_bruteforce, source="core"),
     Detector("high_rate_access_denied", "High rate of AccessDenied (permission enumeration)",
              Severity.MEDIUM, "errorCode AccessDenied/UnauthorizedOperation per principal per window",
              ("rate.access_denied_window_seconds", "rate.access_denied_min_count"), False,
-             detect_high_rate_access_denied),
+             detect_high_rate_access_denied, source="core"),
 )
+
+
+def _build_all() -> tuple[Detector, ...]:
+    """Assemble the full registry: hand-written core + data-table family +
+    hand-written cross-event correlation. Ordered and deterministic."""
+    table = build_table_detectors()
+    seen: set[str] = set()
+    out: list[Detector] = []
+    for det in (*CORE_DETECTORS, *table, *CORRELATION_DETECTORS):
+        if det.id in seen:
+            raise ValueError(f"duplicate detector id: {det.id}")
+        seen.add(det.id)
+        out.append(det)
+    return tuple(out)
+
+
+DETECTORS: tuple[Detector, ...] = _build_all()
