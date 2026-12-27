@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Behavioural, stateful AWS IR detection -- thresholds, baselines, and cross-event correlation the deterministic driftfix engines deliberately exclude. Transparent and reproducible; no ML."
 requires-python = ">=3.10"
 dependencies = ["mcp>=2.4.1"]
+license = { text = "Apache-2.0" }
 authors = [{ name = "Manbot0" }]
 
 [project.scripts]

@@ -245,3 +245,8 @@ local-files source, all behind an explicit `DetectionConfig`, plus
 [`COVERAGE.md`](COVERAGE.md) — an honest map of every GuardDuty finding type to
 what this family can and cannot reproduce. Next: a CloudWatch/Athena-backed source
 feeding the same detectors, and more correlated scenarios.
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
+Copyright 2026 The driftfix authors.
