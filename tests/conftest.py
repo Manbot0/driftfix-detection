@@ -50,7 +50,7 @@ def console_login(time, user, source_ip, result="Success", mfa="Yes", event_id=N
 
 
 def generic_event(name, source, time, user, region="us-east-1", source_ip="203.0.113.9",
-                  error_code=None, event_id=None, access_key=None):
+                  error_code=None, event_id=None, access_key=None, read_only=None):
     identity = {"type": "IAMUser", "userName": user}
     if access_key is not None:
         identity["accessKeyId"] = access_key
@@ -66,6 +66,8 @@ def generic_event(name, source, time, user, region="us-east-1", source_ip="203.0
     }
     if error_code is not None:
         rec["errorCode"] = error_code
+    if read_only is not None:
+        rec["readOnly"] = read_only
     return rec
 
 

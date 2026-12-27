@@ -13,18 +13,52 @@ def _scan(tmp_path, records, cfg):
     return analyze(load_events(tmp_path), DetectionConfig.from_dict(cfg)).to_dict()
 
 
-def test_first_seen_principal_fires_for_unknown(tmp_path):
+def test_first_seen_principal_fires_when_corroborated_by_mutation(tmp_path):
+    # Unknown principal that performs a mutating action -> corroborated -> fires.
     cfg = {"first_seen": {"known_principals": ["alice", "bob"]}}
-    recs = [generic_event("GetCallerIdentity", "sts.amazonaws.com", iso(BASE), "mallory")]
+    recs = [generic_event("CreateUser", "iam.amazonaws.com", iso(BASE), "mallory",
+                          read_only=False)]
     bundle = _scan(tmp_path, recs, cfg)
     hit = findings(bundle, "first_seen_principal")
     assert hit and hit[0]["severity"] == "medium"
     assert hit[0]["evidence"][0]["principal"] == "mallory"
+    assert hit[0]["evidence"][0]["corroboration"]  # non-empty reasons
+
+
+def test_first_seen_principal_suppressed_when_only_benign(tmp_path):
+    # Unknown principal doing only a benign read -> recorded in coverage, not flagged.
+    cfg = {"first_seen": {"known_principals": ["alice", "bob"]}}
+    recs = [generic_event("GetCallerIdentity", "sts.amazonaws.com", iso(BASE), "mallory",
+                          read_only=True)]
+    bundle = _scan(tmp_path, recs, cfg)
+    assert not findings(bundle, "first_seen_principal")
+    cov = findings(bundle, "coverage")[0]
+    assert "first-seen principal" in cov["detail"] and "not flagged" in cov["detail"]
+
+
+def test_first_seen_principal_corroborated_by_denial(tmp_path):
+    # A new principal probing (drawing an AccessDenied) is corroborated.
+    cfg = {"first_seen": {"known_principals": ["alice"]}}
+    recs = [generic_event("ListBuckets", "s3.amazonaws.com", iso(BASE), "mallory",
+                          error_code="AccessDenied")]
+    bundle = _scan(tmp_path, recs, cfg)
+    assert findings(bundle, "first_seen_principal")
+
+
+def test_first_seen_principal_flags_novelty_when_corroboration_disabled(tmp_path):
+    # With corroboration off, a bare benign read by an unknown principal fires.
+    cfg = {"first_seen": {"known_principals": ["alice"],
+                          "corroborate_new_principal": False}}
+    recs = [generic_event("GetCallerIdentity", "sts.amazonaws.com", iso(BASE), "mallory",
+                          read_only=True)]
+    bundle = _scan(tmp_path, recs, cfg)
+    assert findings(bundle, "first_seen_principal")
 
 
 def test_first_seen_principal_quiet_for_known(tmp_path):
     cfg = {"first_seen": {"known_principals": ["alice"]}}
-    recs = [generic_event("GetCallerIdentity", "sts.amazonaws.com", iso(BASE), "alice")]
+    recs = [generic_event("CreateUser", "iam.amazonaws.com", iso(BASE), "alice",
+                          read_only=False)]
     bundle = _scan(tmp_path, recs, cfg)
     assert not findings(bundle, "first_seen_principal")
 

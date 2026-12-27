@@ -189,35 +189,64 @@ def detect_first_seen_principal(bundle: EvidenceBundle, events: list[ParsedEvent
                                 config: DetectionConfig) -> dict[str, Any]:
     """Principal never seen in the baseline period -> first-time-seen identity.
 
-    Needs a baseline to mean anything: with no `known_principals` supplied the
-    detector abstains (and says so) rather than flagging every principal as new."""
-    baseline = config.first_seen.known_principals
+    Novelty alone is noisy: real accounts churn new benign identities constantly
+    (CI roles, new hires, new service roles), so flagging every unknown principal
+    buries the responder. By default a first-seen principal fires only when its own
+    activity is *corroborated* -- it performed a mutating action, drew an access
+    denial, or acted across several services -- i.e. it did something, not just
+    existed. A new principal doing only a couple of benign reads is recorded in
+    coverage, not flagged. Set `corroborate_new_principal` False to flag on novelty
+    alone. Needs a `known_principals` baseline; with none it abstains (and says so).
+    """
+    fs = config.first_seen
+    baseline = fs.known_principals
     if not baseline:
         return {"detector": "first_seen_principal", "abstained": True,
                 "reason": "no known_principals baseline supplied"}
     examined = _principals_in(events)
+    suppressed = 0
     for principal in examined:
         if principal in baseline:
             continue
-        evs, _ = _timed([e for e in events if e.username == principal])
-        first = evs[0] if evs else None
+        pevs = [e for e in events if e.username == principal]
+        timed, _dropped = _timed(pevs)
+        # Corroboration from the principal's own behaviour.
+        mutating = [e for e in pevs if e.read_only is False]
+        denied = [e for e in pevs if e.is_access_denied]
+        services = sorted({e.event_source for e in pevs if e.event_source})
+        reasons: list[str] = []
+        if mutating:
+            reasons.append(f"performed {len(mutating)} mutating action(s)")
+        if denied:
+            reasons.append(f"drew {len(denied)} access denial(s)")
+        if len(services) >= fs.principal_corroboration_min_services:
+            reasons.append(f"acted across {len(services)} services")
+        if fs.corroborate_new_principal and not reasons:
+            suppressed += 1
+            continue
+        first = timed[0] if timed else (pevs[0] if pevs else None)
+        corro = ("; corroborated -- it " + ", ".join(reasons)) if reasons else \
+                "; flagged on novelty alone (corroboration disabled)"
         bundle.add_finding(
             "first_seen_principal", Severity.MEDIUM,
             "First-time-seen principal (not in baseline)",
             f"Principal {principal} does not appear in the supplied baseline of "
             f"{len(baseline)} known principal(s); this is its first activity in the "
-            f"window. New identities acting are a classic sign of a created or "
-            f"assumed-role foothold. Containment: confirm the principal is "
-            f"expected; if not, disable it and review what it did.",
+            f"window{corro}. A new identity that is actually doing things is a classic "
+            f"sign of a created or assumed-role foothold. Containment: confirm the "
+            f"principal is expected; if not, disable it and review what it did.",
             evidence=[
                 {"principal": principal,
                  "baseline_size": len(baseline),
                  "first_event_time": first.time if first else None,
-                 "activity_count": len([e for e in events if e.username == principal])},
-                {"sample": [e.to_dict() for e in evs[:_SAMPLE]]},
+                 "activity_count": len(pevs),
+                 "corroboration": reasons,
+                 "services": services[:_SAMPLE]},
+                {"sample": [e.to_dict() for e in timed[:_SAMPLE]]},
             ],
         )
-    return {"detector": "first_seen_principal", "principals_examined": len(examined)}
+    return {"detector": "first_seen_principal", "principals_examined": len(examined),
+            "new_principals_suppressed": suppressed}
 
 
 def detect_first_seen_origin(bundle: EvidenceBundle, events: list[ParsedEvent],
@@ -459,8 +488,8 @@ CORE_DETECTORS: tuple[Detector, ...] = (
              ("volume.delete_window_seconds", "volume.delete_min_count"), False,
              detect_bulk_s3_delete, source="core"),
     Detector("first_seen_principal", "First-time-seen principal",
-             Severity.MEDIUM, "any principal not in the known_principals baseline",
-             ("first_seen.known_principals",), True,
+             Severity.MEDIUM, "a principal not in known_principals, corroborated by a mutating action / denial / service breadth",
+             ("first_seen.known_principals", "first_seen.corroborate_new_principal"), True,
              detect_first_seen_principal, source="core"),
     Detector("first_seen_origin", "First-time-seen source region/ASN for a principal",
              Severity.MEDIUM, "region (from event) or ASN (from asn_map) outside a principal's baseline",

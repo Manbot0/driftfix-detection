@@ -117,7 +117,7 @@ principals involved.
 | `bulk_s3_delete` | high | ≥ N `DeleteObject`/`DeleteObjects` ops within a window, by one principal **or** aggregated by source IP / access key | `volume.delete_min_count`, `volume.delete_window_seconds` |
 | `failed_login_bruteforce` | high | ≥ N failed `ConsoleLogin`s within a window, by one principal **or** sprayed from one source IP across accounts | `rate.failed_login_min_count`, `rate.failed_login_window_seconds` |
 | `high_rate_access_denied` | medium | ≥ N `AccessDenied`/`UnauthorizedOperation` within a window, by one principal **or** aggregated by source IP / access key (distributed enumeration) | `rate.access_denied_min_count`, `rate.access_denied_window_seconds` |
-| `first_seen_principal` | medium | a principal absent from `known_principals` | `first_seen.known_principals` |
+| `first_seen_principal` | medium | a principal absent from `known_principals` **and** corroborated by its own activity (a mutating action, an access denial, or breadth across ≥ N services) — novelty alone is suppressed and recorded in coverage; set `corroborate_new_principal=false` to flag on novelty | `first_seen.known_principals`, `first_seen.corroborate_new_principal` |
 | `first_seen_origin` | medium | a known principal — or an assumed-role session matched by its **role** — acts from a region/ASN outside its baseline | `first_seen.known_regions`, `first_seen.known_asns`, `asn_map` |
 | `impossible_travel` | high | any event's source IP geo for one principal/session too far apart, too fast (covers STS session-token theft, not just console logins) | `travel.max_speed_kmh`, `travel.min_distance_km`, `geo_map` |
 

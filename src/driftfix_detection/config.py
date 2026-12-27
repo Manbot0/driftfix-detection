@@ -51,6 +51,13 @@ class FirstSeenConfig:
     known_principals: frozenset[str] = frozenset()
     known_regions: dict[str, frozenset[str]] = field(default_factory=dict)
     known_asns: dict[str, frozenset[str]] = field(default_factory=dict)
+    # A brand-new principal is only alarming if it also *did* something: by default
+    # a first-seen principal fires only when its own activity shows a corroborating
+    # signal -- a mutating action, an access denial, or breadth across services --
+    # so the constant churn of new benign identities (CI roles, new hires) is not
+    # all flagged. Set False to flag every unknown principal on novelty alone.
+    corroborate_new_principal: bool = True
+    principal_corroboration_min_services: int = 3  # distinct services = breadth signal
 
 
 @dataclass(frozen=True)
@@ -140,6 +147,11 @@ class DetectionConfig:
             known_principals=frozenset(fs.get("known_principals", []) or []),
             known_regions={k: frozenset(vs) for k, vs in (fs.get("known_regions", {}) or {}).items()},
             known_asns={k: frozenset(vs) for k, vs in (fs.get("known_asns", {}) or {}).items()},
+            corroborate_new_principal=bool(fs.get("corroborate_new_principal",
+                                                  FirstSeenConfig.corroborate_new_principal)),
+            principal_corroboration_min_services=int(fs.get(
+                "principal_corroboration_min_services",
+                FirstSeenConfig.principal_corroboration_min_services)),
         )
         travel = TravelConfig(
             max_speed_kmh=float(t.get("max_speed_kmh", TravelConfig.max_speed_kmh)),
@@ -214,6 +226,8 @@ class DetectionConfig:
                 "known_principals": sorted(self.first_seen.known_principals),
                 "known_regions": {k: sorted(v) for k, v in sorted(self.first_seen.known_regions.items())},
                 "known_asns": {k: sorted(v) for k, v in sorted(self.first_seen.known_asns.items())},
+                "corroborate_new_principal": self.first_seen.corroborate_new_principal,
+                "principal_corroboration_min_services": self.first_seen.principal_corroboration_min_services,
             },
             "travel": {
                 "max_speed_kmh": self.travel.max_speed_kmh,

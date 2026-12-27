@@ -33,6 +33,7 @@ def _coverage(bundle: EvidenceBundle, events: list[ParsedEvent],
     abstained = [s["detector"] for s in stats if s.get("abstained")]
     unresolved_ips = sum(s.get("unresolved_login_ips", 0) for s in stats)
     unresolved_asn = sum(s.get("unresolved_asn_events", 0) for s in stats)
+    suppressed_principals = sum(s.get("new_principals_suppressed", 0) for s in stats)
     n_principals = len({e.username for e in events if e.username})
     untimed = sum(1 for e in events if e.epoch is None)
 
@@ -48,6 +49,10 @@ def _coverage(bundle: EvidenceBundle, events: list[ParsedEvent],
     if unresolved_asn:
         detail += (f" {unresolved_asn} event(s) had no asn_map entry and were skipped "
                    f"by new-ASN detection.")
+    if suppressed_principals:
+        detail += (f" {suppressed_principals} first-seen principal(s) had only benign "
+                   f"activity and were not flagged (corroboration required; set "
+                   f"first_seen.corroborate_new_principal=false to flag on novelty alone).")
     if untimed:
         detail += f" {untimed} event(s) had an unparseable eventTime and were excluded from windowing."
 
