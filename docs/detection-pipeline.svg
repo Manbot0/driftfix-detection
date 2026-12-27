@@ -16,25 +16,31 @@
 <text x="874" y="143" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14.5" fill="#c3cedb" font-weight="600" text-anchor="start">geo_map / asn_map</text>
 <text x="874" y="163" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#8795a6" font-weight="400" text-anchor="start">offline IP -&gt; location / ASN</text>
 <line x1="232" y1="176" x2="232" y2="196" stroke="#49535f" stroke-width="1.6"/>
+<line x1="232" y1="176" x2="232" y2="196" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="0.00s" repeatCount="indefinite"/></line>
 <line x1="640" y1="176" x2="640" y2="196" stroke="#49535f" stroke-width="1.6"/>
+<line x1="640" y1="176" x2="640" y2="196" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="0.16s" repeatCount="indefinite"/></line>
 <line x1="1048" y1="176" x2="1048" y2="196" stroke="#49535f" stroke-width="1.6"/>
+<line x1="1048" y1="176" x2="1048" y2="196" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="0.32s" repeatCount="indefinite"/></line>
 <line x1="232" y1="196" x2="1048" y2="196" stroke="#49535f" stroke-width="1.6"/>
-<line x1="640" y1="196" x2="640" y2="196" stroke="#49535f" stroke-width="1.6"/>
 <line x1="640" y1="196" x2="640" y2="208" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="640" y1="196" x2="640" y2="208" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="0.48s" repeatCount="indefinite"/></line>
 <rect x="250" y="208" width="780" height="58" rx="13" fill="#1b2129" stroke="#39424e" stroke-width="1.5"/>
 <text x="270" y="234" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#aeb9c7" font-weight="700" text-anchor="start" letter-spacing="1">INGEST</text>
 <text x="346" y="234" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13.5" fill="#dbe3ec" font-weight="400" text-anchor="start">local_source.load_events()</text>
 <text x="270" y="252" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#93a0b1" font-weight="400" text-anchor="start">read-only · path-contained · JSON only · caps: ≤10,000 files / ≤1,000,000 events  →  truncation finding</text>
 <line x1="640" y1="266" x2="640" y2="286" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="640" y1="266" x2="640" y2="286" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="0.64s" repeatCount="indefinite"/></line>
 <rect x="250" y="286" width="780" height="80" rx="13" fill="#1b2129" stroke="#39424e" stroke-width="1.5"/>
 <text x="270" y="312" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#aeb9c7" font-weight="700" text-anchor="start" letter-spacing="1">PARSE</text>
 <text x="338" y="312" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#dbe3ec" font-weight="500" text-anchor="start">events -&gt; ParsedEvent  (the accessors behavioural detection needs)</text>
 <text x="270" y="334" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#93a0b1" font-weight="400" text-anchor="start">epoch  (windowing)   ·   login outcome: result · MFA · failed   ·   error_code / is_access_denied</text>
 <text x="270" y="352" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#93a0b1" font-weight="400" text-anchor="start">user_agent   ·   access_key_id   ·   assumed_account_id</text>
 <line x1="640" y1="366" x2="640" y2="388" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="640" y1="366" x2="640" y2="388" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="0.80s" repeatCount="indefinite"/></line>
 <text x="40" y="404" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#7c8a9b" font-weight="700" text-anchor="start" letter-spacing="1.5">DETECT</text>
 <text x="112" y="404" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#6f7d8e" font-weight="400" text-anchor="start">run_detectors() — fixed order · each detector a pure function of (events, config) · 147 in total</text>
 <rect x="40" y="418" width="384" height="300" rx="13" fill="#0f3d2e" stroke="#2e9e6b" stroke-width="1.5"/>
+<rect x="40" y="418" width="384" height="300" rx="13" fill="none" stroke="#7ff0bf" stroke-width="2.5"><animate attributeName="opacity" values="0;0.85;0" dur="3.2s" begin="0.00s" repeatCount="indefinite"/></rect>
 <text x="58" y="446" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" fill="#7ff0bf" font-weight="700" text-anchor="start">Core detectors</text>
 <text x="58" y="465" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.3" fill="#a7e8cd" font-weight="400" text-anchor="start">7 hand-written · volume · rate · baseline · geo</text>
 <line x1="58" y1="476" x2="406" y2="476" stroke="#49535f" stroke-width="1.6"/>
@@ -46,6 +52,7 @@
 <text x="58" y="598.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">first_seen_origin</text>
 <text x="58" y="618.6" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">impossible_travel</text>
 <rect x="448" y="418" width="384" height="300" rx="13" fill="#241f52" stroke="#6d5fd6" stroke-width="1.5"/>
+<rect x="448" y="418" width="384" height="300" rx="13" fill="none" stroke="#c6b8fd" stroke-width="2.5"><animate attributeName="opacity" values="0;0.85;0" dur="3.2s" begin="1.00s" repeatCount="indefinite"/></rect>
 <text x="466" y="446" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" fill="#c6b8fd" font-weight="700" text-anchor="start">Service catalog</text>
 <text x="466" y="465" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.3" fill="#d8cfff" font-weight="400" text-anchor="start">130 rows · ~48 services · breadth is DATA, not code</text>
 <text x="466" y="488" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" fill="#c6b8fd" font-weight="600" text-anchor="start">lenses:  volume · rate · first_seen</text>
@@ -60,6 +67,7 @@
 <text x="466" y="658.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">kms_key_destruction_first_seen</text>
 <text x="466" y="678.8" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#8795a6" font-weight="400" text-anchor="start">+ 122 more catalog rows</text>
 <rect x="856" y="418" width="384" height="300" rx="13" fill="#4a2113" stroke="#c0562a" stroke-width="1.5"/>
+<rect x="856" y="418" width="384" height="300" rx="13" fill="none" stroke="#f3a981" stroke-width="2.5"><animate attributeName="opacity" values="0;0.85;0" dur="3.2s" begin="2.00s" repeatCount="indefinite"/></rect>
 <text x="874" y="446" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" fill="#f3a981" font-weight="700" text-anchor="start">Correlation</text>
 <text x="874" y="465" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.3" fill="#f6c4a8" font-weight="400" text-anchor="start">10 cross-event · sequence · cross-principal · breadth</text>
 <line x1="874" y1="476" x2="1222" y2="476" stroke="#49535f" stroke-width="1.6"/>
@@ -81,16 +89,20 @@
 <text x="84" y="772" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#e6b667" font-weight="700" text-anchor="start">ABSTAINS</text>
 <text x="152" y="772" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#b9c4d1" font-weight="400" text-anchor="start">— no baseline supplied: recorded in coverage, never flags everything as “new”, never guesses an IP</text>
 <line x1="232" y1="780" x2="232" y2="792" stroke="#49535f" stroke-width="1.6"/>
+<line x1="232" y1="780" x2="232" y2="792" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="0.96s" repeatCount="indefinite"/></line>
 <line x1="640" y1="780" x2="640" y2="792" stroke="#49535f" stroke-width="1.6"/>
+<line x1="640" y1="780" x2="640" y2="792" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="1.12s" repeatCount="indefinite"/></line>
 <line x1="1048" y1="780" x2="1048" y2="792" stroke="#49535f" stroke-width="1.6"/>
+<line x1="1048" y1="780" x2="1048" y2="792" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="1.28s" repeatCount="indefinite"/></line>
 <line x1="232" y1="792" x2="1048" y2="792" stroke="#49535f" stroke-width="1.6"/>
-<line x1="640" y1="792" x2="640" y2="792" stroke="#49535f" stroke-width="1.6"/>
 <line x1="640" y1="792" x2="640" y2="804" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="640" y1="792" x2="640" y2="804" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="1.44s" repeatCount="indefinite"/></line>
 <rect x="250" y="804" width="780" height="74" rx="13" fill="#262b33" stroke="#59636f" stroke-width="1.5"/>
 <text x="270" y="832" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#e7ebf0" font-weight="700" text-anchor="start" letter-spacing="0.5">EVIDENCE BUNDLE</text>
 <text x="432" y="832" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#c6d0db" font-weight="400" text-anchor="start">Finding[]  — wire-compatible with the driftfix family (one merged timeline)</text>
 <text x="270" y="856" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#aab4c2" font-weight="400" text-anchor="start">+ coverage finding:  events seen · detectors that abstained · unresolved IPs / ASNs · untimed events</text>
 <line x1="640" y1="878" x2="640" y2="900" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="640" y1="878" x2="640" y2="900" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="1.60s" repeatCount="indefinite"/></line>
 <text x="40" y="914" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#7c8a9b" font-weight="700" text-anchor="start" letter-spacing="1.5">SCORE</text>
 <text x="102" y="914" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#6f7d8e" font-weight="400" text-anchor="start">scoring.score() — a pure CONSUMER of findings: no AWS, no logs, no wall-clock</text>
 <rect x="40" y="940" width="1200" height="34" rx="9" fill="#12171d" stroke="#2b3440" stroke-width="1.2"/>
@@ -158,7 +170,9 @@
 <text x="1225" y="1194.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">same findings smeared</text>
 <text x="1225" y="1216.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">over days  →  × 1.0</text>
 <line x1="640" y1="1240" x2="640" y2="1264" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="640" y1="1240" x2="640" y2="1264" stroke="#8aa0ff" stroke-width="2.2" stroke-dasharray="5 12" stroke-linecap="round" opacity="0.9"><animate attributeName="stroke-dashoffset" values="34;0" dur="1.4s" begin="1.76s" repeatCount="indefinite"/></line>
 <rect x="250" y="1264" width="780" height="76" rx="13" fill="#203042" stroke="#3f6187" stroke-width="1.5"/>
+<rect x="250" y="1264" width="780" height="76" rx="13" fill="none" stroke="#9fc4ff" stroke-width="2.5"><animate attributeName="opacity" values="0;0.85;0" dur="3.2s" begin="0.00s" repeatCount="indefinite"/></rect>
 <text x="270" y="1293" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#eaf1f8" font-weight="700" text-anchor="start" letter-spacing="0.5">SCORE RESULT</text>
 <text x="410" y="1293" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#c3d2e2" font-weight="400" text-anchor="start">total · band · full per-component breakdown  (.explain())</text>
 <text x="270" y="1318" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#aebfd2" font-weight="400" text-anchor="start">bands:  low ≥ 4   ·   medium ≥ 18   ·   high ≥ 40   ·   critical ≥ 70      (total is open-ended; band = how alarmed to be)</text>
