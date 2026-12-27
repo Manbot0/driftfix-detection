@@ -20,15 +20,28 @@ Part of the **driftfix** family:
 
 ## How a run flows
 
-One pass, logs to an explainable incident score: offline inputs → ingest → parse
-→ the three detector sources (147 in total) → one evidence bundle → the
-deterministic four-part score. Every threshold and weight shown is the engine's
-own default, read from `config.py` / `scoring.py` and the versioned data files.
+One pass, logs to an explainable incident score. Two diagrams: the **pipeline
+overview** (the stages a run moves through) and the **scoring breakdown** (how the
+four components combine into a banded score). Every threshold and weight shown is
+the engine's own default, read from `config.py` / `scoring.py` and the versioned
+data files.
 
-![driftfix-detection exploration graph: CloudTrail logs, DetectionConfig and
-offline geo maps flow through ingest and parse into the core (7), service-catalog
-(130) and correlation (10) detectors, producing an evidence bundle that the
-deterministic scorer turns into a banded, fully broken-down incident score.](docs/detection-pipeline.svg)
+**Pipeline overview** — offline inputs → ingest → parse → the three detector
+sources (147 in total) → one evidence bundle → the deterministic score:
+
+![driftfix-detection pipeline overview: CloudTrail logs on disk are ingested
+read-only, parsed into ParsedEvents, run through 147 detectors (core 7, catalog
+130, correlation 10) in fixed order, collected into one evidence bundle with an
+honest coverage finding, and turned into a single deterministic incident score and
+band.](docs/pipeline-overview.svg)
+
+**Scoring breakdown** — `total = (severity base + tactic coverage + combo bonus) ×
+burstiness`, then banded:
+
+![driftfix-detection scoring breakdown: the incident score is the sum of a
+severity base, tactic coverage and combo bonus, multiplied by a burstiness factor;
+each component is a plain configured number, and the total is bucketed into info,
+low, medium, high or critical bands.](docs/scoring-breakdown.svg)
 
 ## Why a separate engine
 

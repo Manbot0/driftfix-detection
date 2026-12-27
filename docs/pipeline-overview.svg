@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 894" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<rect width="820" height="894" fill="#0e141b"/>
+<text x="410.0" y="46" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#e6edf3" font-weight="600" text-anchor="middle" letter-spacing="0">driftfix-detection  ·  how a run flows</text>
+<text x="410.0" y="68" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13" fill="#8b98a8" font-weight="400" text-anchor="middle" letter-spacing="0">read-only, offline, deterministic</text>
+<rect x="130" y="86" width="560" height="82" rx="12" fill="#161c25" stroke="#58a6ff" stroke-width="2"/>
+<rect x="130" y="86" width="5" height="82" rx="2.5" fill="#58a6ff"/>
+<text x="410.0" y="122" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" fill="#e6edf3" font-weight="600" text-anchor="middle" letter-spacing="0">CloudTrail logs</text>
+<text x="410.0" y="145" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="middle" letter-spacing="0">management events on disk  ·  .json / .json.gz</text>
+<line x1="410.0" y1="168" x2="410.0" y2="205" stroke="#8b98a8" stroke-width="2"/><path d="M405.0,205 L415.0,205 L410.0,214 Z" fill="#8b98a8"/>
+<rect x="130" y="214" width="560" height="82" rx="12" fill="#161c25" stroke="#58a6ff" stroke-width="2"/>
+<rect x="130" y="214" width="5" height="82" rx="2.5" fill="#58a6ff"/>
+<text x="410.0" y="250" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" fill="#e6edf3" font-weight="600" text-anchor="middle" letter-spacing="0">Ingest</text>
+<text x="410.0" y="273" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="middle" letter-spacing="0">read-only  ·  path-contained  ·  file &amp; event caps</text>
+<line x1="410.0" y1="296" x2="410.0" y2="333" stroke="#8b98a8" stroke-width="2"/><path d="M405.0,333 L415.0,333 L410.0,342 Z" fill="#8b98a8"/>
+<rect x="130" y="342" width="560" height="82" rx="12" fill="#161c25" stroke="#58a6ff" stroke-width="2"/>
+<rect x="130" y="342" width="5" height="82" rx="2.5" fill="#58a6ff"/>
+<text x="410.0" y="378" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" fill="#e6edf3" font-weight="600" text-anchor="middle" letter-spacing="0">Parse</text>
+<text x="410.0" y="401" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="middle" letter-spacing="0">ParsedEvent — epoch, identity, source IP, outcome</text>
+<line x1="410.0" y1="424" x2="410.0" y2="461" stroke="#8b98a8" stroke-width="2"/><path d="M405.0,461 L415.0,461 L410.0,470 Z" fill="#8b98a8"/>
+<rect x="130" y="470" width="560" height="128" rx="12" fill="#161c25" stroke="#3fb950" stroke-width="2"/>
+<rect x="130" y="470" width="5" height="128" rx="2.5" fill="#3fb950"/>
+<text x="410.0" y="504" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" fill="#e6edf3" font-weight="600" text-anchor="middle" letter-spacing="0">Detect</text>
+<text x="410.0" y="526" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="middle" letter-spacing="0">147 detectors  ·  fixed order  ·  each a pure fn of (events, config)</text>
+<rect x="169.0" y="540" width="150" height="40" rx="9" fill="#10161e" stroke="#3fb950" stroke-width="1.5"/>
+<text x="183.0" y="565" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="start" letter-spacing="0">core</text>
+<text x="305.0" y="565" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#3fb950" font-weight="700" text-anchor="end" letter-spacing="0">7</text>
+<rect x="335.0" y="540" width="150" height="40" rx="9" fill="#10161e" stroke="#a371f7" stroke-width="1.5"/>
+<text x="349.0" y="565" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="start" letter-spacing="0">catalog</text>
+<text x="471.0" y="565" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#a371f7" font-weight="700" text-anchor="end" letter-spacing="0">130</text>
+<rect x="501.0" y="540" width="150" height="40" rx="9" fill="#10161e" stroke="#d2935b" stroke-width="1.5"/>
+<text x="515.0" y="565" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="start" letter-spacing="0">correlation</text>
+<text x="637.0" y="565" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#d2935b" font-weight="700" text-anchor="end" letter-spacing="0">10</text>
+<line x1="410.0" y1="598" x2="410.0" y2="635" stroke="#8b98a8" stroke-width="2"/><path d="M405.0,635 L415.0,635 L410.0,644 Z" fill="#8b98a8"/>
+<rect x="130" y="644" width="560" height="82" rx="12" fill="#161c25" stroke="#d2935b" stroke-width="2"/>
+<rect x="130" y="644" width="5" height="82" rx="2.5" fill="#d2935b"/>
+<text x="410.0" y="680" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" fill="#e6edf3" font-weight="600" text-anchor="middle" letter-spacing="0">Evidence bundle</text>
+<text x="410.0" y="703" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="middle" letter-spacing="0">every finding names its threshold + carries evidence  ·  honest coverage</text>
+<line x1="410.0" y1="726" x2="410.0" y2="763" stroke="#8b98a8" stroke-width="2"/><path d="M405.0,763 L415.0,763 L410.0,772 Z" fill="#8b98a8"/>
+<rect x="130" y="772" width="560" height="82" rx="12" fill="#161c25" stroke="#d29922" stroke-width="2"/>
+<rect x="130" y="772" width="5" height="82" rx="2.5" fill="#d29922"/>
+<text x="410.0" y="808" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" fill="#e6edf3" font-weight="600" text-anchor="middle" letter-spacing="0">Score</text>
+<text x="410.0" y="831" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#8b98a8" font-weight="400" text-anchor="middle" letter-spacing="0">one deterministic incident score  →  band</text>
+</svg>
