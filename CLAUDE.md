@@ -10,18 +10,27 @@ is **behavioural / stateful**: thresholds, baselines, and cross-event correlatio
 - **Events** (`events.py`) — `ParsedEvent` (same shape as `-extended`) plus the
   accessors behavioural detection needs: `epoch` (eventTime → seconds, for
   windowing), `console_login_result` / `mfa_used` / `login_failed` (ConsoleLogin
-  outcome), and `error_code` / `is_access_denied` (authz-denial detection).
+  outcome), `error_code` / `is_access_denied` (authz-denial), and `user_agent` /
+  `access_key_id` / `assumed_account_id` (correlation).
 - **Source** (`local_source.py`) — read-only, path-contained CloudTrail loader
   (`.json` / `.json.gz`), identical in spirit to `-extended`.
 - **Config** (`config.py`) — one `DetectionConfig` holding *every* threshold and
-  baseline; round-trips through a dict so the MCP layer accepts it as JSON and a
-  run is fully described by (events, config).
+  baseline (`volume`, `rate`, `first_seen`, `travel`, `table`, `correlation`);
+  round-trips through a dict so a run is fully described by (events, config).
 - **Geo** (`geo.py`) — pure haversine + offline IP→location / IP→ASN resolution
   from operator-supplied maps. No network.
-- **Detectors** (`detectors.py`) — the seven behavioural detectors (volume,
-  bulk-delete, first-seen principal, first-seen origin, impossible travel,
-  failed-login brute force, high-rate AccessDenied) + a `DETECTORS` registry
-  with metadata.
+- **Base** (`base.py`) — the `Detector` record + shared pure helpers
+  (`by_principal`, `timed`, `peak_window`, …) that all three detector sources
+  import, so they never import each other (no cycles).
+- **Detectors** (`detectors.py`) — the 7 hand-written **core** detectors, and the
+  `_build_all()` aggregator that assembles the full `DETECTORS` registry from
+  core + table + correlation (deduping ids).
+- **Table family** (`tables.py` + `detector_tables/api_families.json`) — 100+
+  detectors generated from a committed catalog of sensitive API families, one
+  `Detector` per row (`volume` / `rate` / `first_seen`). Breadth is **data**, like
+  core's specs. See `detector_tables/README.md`.
+- **Correlation** (`correlation.py`) — 10 hand-written cross-event detectors
+  (sequence, cross-principal, breadth, first-seen variants).
 - **Analyze** (`analyze.py`) — run detectors in fixed order → `EvidenceBundle`,
   plus an honest coverage finding (events seen, detectors that *abstained* for
   lack of a baseline, unresolved IPs/ASNs, untimed events).
@@ -39,9 +48,10 @@ is **behavioural / stateful**: thresholds, baselines, and cross-event correlatio
 - **No ML, no opaque scoring.** Detections are counts vs a configured number,
   set-membership vs a configured baseline, or great-circle arithmetic vs a
   configured speed. Nothing fuzzy.
-- **Thresholds/baselines live in `config.py` only.** Never hard-code a magic
-  number inside a detector. A new knob is added to `DetectionConfig` with a
-  documented default.
+- **Thresholds/baselines live in config or catalog data, never in detector code.**
+  Hand-written detectors read knobs from `DetectionConfig`. Table detectors read
+  their default window/threshold from the JSON catalog row (data) — overridable via
+  `config.table.overrides`. No magic numbers inside any detector function.
 - **Baselines & geo are operator-supplied and offline.** No live enrichment. A
   detector with no baseline **abstains and records it in coverage** — it never
   flags everything as "new". An unresolvable IP is reported, never guessed.
@@ -55,12 +65,24 @@ is **behavioural / stateful**: thresholds, baselines, and cross-event correlatio
 
 ## Adding a detector
 
-1. Add its knobs to `DetectionConfig` (with documented defaults) in `config.py`.
-2. Write it in `detectors.py` as a pure `run(bundle, events, config)` that names
-   its threshold/baseline in the finding and samples evidence.
-3. Register it in `DETECTORS` with metadata.
-4. Add hermetic tests: a fire case, a quiet case, a threshold-boundary case, and
-   a per-principal case. Keep the determinism test green.
+- **A new sensitive API family** → add a row to
+  `detector_tables/api_families.json` (verified `event_source` / `event_names`,
+  lens, defaults). No code. The invariant test asserts every row instantiates and
+  registers. See `detector_tables/README.md`.
+- **A new bespoke / correlation detector** →
+  1. Add its knobs to `DetectionConfig` (documented defaults) in `config.py`.
+  2. Write a pure `run(bundle, events, config)` in `detectors.py` (core) or
+     `correlation.py` that names its threshold/baseline in the finding and samples
+     evidence; import helpers from `base.py`.
+  3. Register it in `CORE_DETECTORS` / `CORRELATION_DETECTORS`.
+- Either way, add hermetic tests: fire, quiet, threshold-boundary, per-principal
+  (and abstain, for baseline-gated detectors). Keep the determinism test green.
+
+## Verify event shapes
+
+Event sources/names for table rows come from the family's verified core spec
+corpus plus live AWS CloudTrail docs — never from memory. Verify any new
+`event_source` / `eventName` against current docs before relying on it.
 
 ## Tests
 
