@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1416" width="1280" height="1416" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="driftfix-detection exploration graph: how a run flows from CloudTrail logs, operator config and offline geo maps through ingest, parse and the three detector sources (7 core, 130 catalog, 10 correlation) into an evidence bundle, then a deterministic four-part incident score.">
+<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M1,1 L8,4.5 L1,8 Z" fill="#49535f"/></marker><radialGradient id="glow" cx="50%" cy="0%" r="90%"><stop offset="0%" stop-color="#16202b"/><stop offset="100%" stop-color="#0d0f12"/></radialGradient></defs>
+<rect width="1280" height="1416" fill="url(#glow)"/>
+<text x="40" y="46" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="27" fill="#f2f6fb" font-weight="700" text-anchor="start">driftfix-detection</text>
+<text x="300" y="46" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" fill="#7f8da8" font-weight="400" text-anchor="start">exploration graph</text>
+<text x="40" y="70" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#95a2b3" font-weight="400" text-anchor="start">Behavioural / stateful AWS incident detection — how one run flows from logs to an explainable, reproducible incident score.</text>
+<text x="40" y="104" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#7c8a9b" font-weight="700" text-anchor="start" letter-spacing="1.5">INPUTS</text>
+<text x="106" y="104" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#6f7d8e" font-weight="400" text-anchor="start">operator-supplied · offline · a run is fully described by (events, config)</text>
+<rect x="40" y="116" width="384" height="60" rx="13" fill="#141a21" stroke="#2b3440" stroke-width="1.5"/>
+<text x="58" y="143" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14.5" fill="#c3cedb" font-weight="600" text-anchor="start">CloudTrail logs on disk</text>
+<text x="58" y="163" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#8795a6" font-weight="400" text-anchor="start">.json  ·  .json.gz</text>
+<rect x="448" y="116" width="384" height="60" rx="13" fill="#141a21" stroke="#2b3440" stroke-width="1.5"/>
+<text x="466" y="143" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14.5" fill="#c3cedb" font-weight="600" text-anchor="start">DetectionConfig</text>
+<text x="466" y="163" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#8795a6" font-weight="400" text-anchor="start">every threshold + baseline, one dict</text>
+<rect x="856" y="116" width="384" height="60" rx="13" fill="#141a21" stroke="#2b3440" stroke-width="1.5"/>
+<text x="874" y="143" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14.5" fill="#c3cedb" font-weight="600" text-anchor="start">geo_map / asn_map</text>
+<text x="874" y="163" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#8795a6" font-weight="400" text-anchor="start">offline IP -&gt; location / ASN</text>
+<line x1="232" y1="176" x2="232" y2="196" stroke="#49535f" stroke-width="1.6"/>
+<line x1="640" y1="176" x2="640" y2="196" stroke="#49535f" stroke-width="1.6"/>
+<line x1="1048" y1="176" x2="1048" y2="196" stroke="#49535f" stroke-width="1.6"/>
+<line x1="232" y1="196" x2="1048" y2="196" stroke="#49535f" stroke-width="1.6"/>
+<line x1="640" y1="196" x2="640" y2="196" stroke="#49535f" stroke-width="1.6"/>
+<line x1="640" y1="196" x2="640" y2="208" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="250" y="208" width="780" height="58" rx="13" fill="#1b2129" stroke="#39424e" stroke-width="1.5"/>
+<text x="270" y="234" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#aeb9c7" font-weight="700" text-anchor="start" letter-spacing="1">INGEST</text>
+<text x="346" y="234" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13.5" fill="#dbe3ec" font-weight="400" text-anchor="start">local_source.load_events()</text>
+<text x="270" y="252" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#93a0b1" font-weight="400" text-anchor="start">read-only · path-contained · JSON only · caps: ≤10,000 files / ≤1,000,000 events  →  truncation finding</text>
+<line x1="640" y1="266" x2="640" y2="286" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="250" y="286" width="780" height="80" rx="13" fill="#1b2129" stroke="#39424e" stroke-width="1.5"/>
+<text x="270" y="312" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#aeb9c7" font-weight="700" text-anchor="start" letter-spacing="1">PARSE</text>
+<text x="338" y="312" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#dbe3ec" font-weight="500" text-anchor="start">events -&gt; ParsedEvent  (the accessors behavioural detection needs)</text>
+<text x="270" y="334" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#93a0b1" font-weight="400" text-anchor="start">epoch  (windowing)   ·   login outcome: result · MFA · failed   ·   error_code / is_access_denied</text>
+<text x="270" y="352" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#93a0b1" font-weight="400" text-anchor="start">user_agent   ·   access_key_id   ·   assumed_account_id</text>
+<line x1="640" y1="366" x2="640" y2="388" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="40" y="404" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#7c8a9b" font-weight="700" text-anchor="start" letter-spacing="1.5">DETECT</text>
+<text x="112" y="404" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#6f7d8e" font-weight="400" text-anchor="start">run_detectors() — fixed order · each detector a pure function of (events, config) · 147 in total</text>
+<rect x="40" y="418" width="384" height="300" rx="13" fill="#0f3d2e" stroke="#2e9e6b" stroke-width="1.5"/>
+<text x="58" y="446" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" fill="#7ff0bf" font-weight="700" text-anchor="start">Core detectors</text>
+<text x="58" y="465" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.3" fill="#a7e8cd" font-weight="400" text-anchor="start">7 hand-written · volume · rate · baseline · geo</text>
+<line x1="58" y1="476" x2="406" y2="476" stroke="#49535f" stroke-width="1.6"/>
+<text x="58" y="495.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">high_volume_s3_get</text>
+<text x="58" y="515.6" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">bulk_s3_delete</text>
+<text x="58" y="536.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">failed_login_bruteforce</text>
+<text x="58" y="556.8" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">high_rate_access_denied</text>
+<text x="58" y="577.4" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">first_seen_principal</text>
+<text x="58" y="598.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">first_seen_origin</text>
+<text x="58" y="618.6" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#a7e8cd" font-weight="600" text-anchor="start">impossible_travel</text>
+<rect x="448" y="418" width="384" height="300" rx="13" fill="#241f52" stroke="#6d5fd6" stroke-width="1.5"/>
+<text x="466" y="446" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" fill="#c6b8fd" font-weight="700" text-anchor="start">Service catalog</text>
+<text x="466" y="465" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.3" fill="#d8cfff" font-weight="400" text-anchor="start">130 rows · ~48 services · breadth is DATA, not code</text>
+<text x="466" y="488" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" fill="#c6b8fd" font-weight="600" text-anchor="start">lenses:  volume · rate · first_seen</text>
+<line x1="466" y1="495" x2="814" y2="495" stroke="#49535f" stroke-width="1.6"/>
+<text x="466" y="514.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">secretsmanager_secret_exfiltration_volume</text>
+<text x="466" y="534.6" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">kms_bulk_decrypt_volume</text>
+<text x="466" y="555.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">iam_enumeration_volume</text>
+<text x="466" y="575.8" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">sts_assumerole_fanout_volume</text>
+<text x="466" y="596.4" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">backup_recovery_destruction_rate</text>
+<text x="466" y="617.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">ses_outbound_email_abuse_rate</text>
+<text x="466" y="637.6" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">cloudtrail_logging_disabled_first_seen</text>
+<text x="466" y="658.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#d8cfff" font-weight="600" text-anchor="start">kms_key_destruction_first_seen</text>
+<text x="466" y="678.8" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#8795a6" font-weight="400" text-anchor="start">+ 122 more catalog rows</text>
+<rect x="856" y="418" width="384" height="300" rx="13" fill="#4a2113" stroke="#c0562a" stroke-width="1.5"/>
+<text x="874" y="446" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" fill="#f3a981" font-weight="700" text-anchor="start">Correlation</text>
+<text x="874" y="465" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.3" fill="#f6c4a8" font-weight="400" text-anchor="start">10 cross-event · sequence · cross-principal · breadth</text>
+<line x1="874" y1="476" x2="1222" y2="476" stroke="#49535f" stroke-width="1.6"/>
+<text x="874" y="495.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">failed_login_then_success</text>
+<text x="874" y="515.6" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">access_denied_then_allowed</text>
+<text x="874" y="536.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">disable_logging_then_activity</text>
+<text x="874" y="556.8" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">create_credential_then_new_principal</text>
+<text x="874" y="577.4" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">shared_ip_many_principals</text>
+<text x="874" y="598.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">access_key_many_ips</text>
+<text x="874" y="618.6" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">principal_service_spread</text>
+<text x="874" y="639.2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">principal_region_spread</text>
+<text x="874" y="659.8" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">first_seen_user_agent</text>
+<text x="874" y="680.4" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.4" fill="#f6c4a8" font-weight="600" text-anchor="start">first_seen_assumed_account</text>
+<rect x="40" y="734" width="1200" height="46" rx="13" fill="#12171d" stroke="#2b3440" stroke-width="1.5"/>
+<text x="60" y="754" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#aeb9c7" font-weight="600" text-anchor="start">Each detector</text>
+<text x="160" y="754" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#7ff0bf" font-weight="700" text-anchor="start">FIRES</text>
+<text x="205" y="754" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#b9c4d1" font-weight="400" text-anchor="start">— names the number it crossed (threshold · window · peak count) + samples evidence</text>
+<text x="60" y="772" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8795a6" font-weight="400" text-anchor="start">or</text>
+<text x="84" y="772" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#e6b667" font-weight="700" text-anchor="start">ABSTAINS</text>
+<text x="152" y="772" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#b9c4d1" font-weight="400" text-anchor="start">— no baseline supplied: recorded in coverage, never flags everything as “new”, never guesses an IP</text>
+<line x1="232" y1="780" x2="232" y2="792" stroke="#49535f" stroke-width="1.6"/>
+<line x1="640" y1="780" x2="640" y2="792" stroke="#49535f" stroke-width="1.6"/>
+<line x1="1048" y1="780" x2="1048" y2="792" stroke="#49535f" stroke-width="1.6"/>
+<line x1="232" y1="792" x2="1048" y2="792" stroke="#49535f" stroke-width="1.6"/>
+<line x1="640" y1="792" x2="640" y2="792" stroke="#49535f" stroke-width="1.6"/>
+<line x1="640" y1="792" x2="640" y2="804" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="250" y="804" width="780" height="74" rx="13" fill="#262b33" stroke="#59636f" stroke-width="1.5"/>
+<text x="270" y="832" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#e7ebf0" font-weight="700" text-anchor="start" letter-spacing="0.5">EVIDENCE BUNDLE</text>
+<text x="432" y="832" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#c6d0db" font-weight="400" text-anchor="start">Finding[]  — wire-compatible with the driftfix family (one merged timeline)</text>
+<text x="270" y="856" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#aab4c2" font-weight="400" text-anchor="start">+ coverage finding:  events seen · detectors that abstained · unresolved IPs / ASNs · untimed events</text>
+<line x1="640" y1="878" x2="640" y2="900" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="40" y="914" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#7c8a9b" font-weight="700" text-anchor="start" letter-spacing="1.5">SCORE</text>
+<text x="102" y="914" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#6f7d8e" font-weight="400" text-anchor="start">scoring.score() — a pure CONSUMER of findings: no AWS, no logs, no wall-clock</text>
+<rect x="40" y="940" width="1200" height="34" rx="9" fill="#12171d" stroke="#2b3440" stroke-width="1.2"/>
+<text x="640" y="962" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" fill="#e7ebf0" font-weight="600" text-anchor="middle">total  =  ( severity_base  +  tactic_coverage  +  combo_bonus )  ×  burstiness</text>
+<rect x="40" y="990" width="285" height="250" rx="13" fill="#262b33" stroke="#59636f" stroke-width="1.5"/>
+<text x="55" y="1015" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#e7ebf0" font-weight="700" text-anchor="start">1 · Severity base</text>
+<line x1="55" y1="1024" x2="310" y2="1024" stroke="#49535f" stroke-width="1.6"/>
+<text x="55" y="1044.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">weights</text>
+<text x="310" y="1044.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">critical 40 · high 20</text>
+<text x="310" y="1065.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">medium 8 · low 3 · info 0</text>
+<text x="55" y="1087.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">× kind confidence</text>
+<text x="310" y="1087.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">common 1.0 · anomaly 0.9</text>
+<text x="310" y="1108.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">hypothetical 0.75</text>
+<text x="55" y="1130.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">combine</text>
+<text x="310" y="1130.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">max weight + 0.5 × Σ(rest)</text>
+<text x="55" y="1173.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">note</text>
+<text x="310" y="1173.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">one serious finding sets a</text>
+<text x="310" y="1194.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">floor; noise adds with</text>
+<text x="310" y="1216.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">diminishing returns.</text>
+<rect x="345" y="990" width="285" height="250" rx="13" fill="#262b33" stroke="#59636f" stroke-width="1.5"/>
+<text x="360" y="1015" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#e7ebf0" font-weight="700" text-anchor="start">2 · Tactic coverage</text>
+<line x1="360" y1="1024" x2="615" y2="1024" stroke="#49535f" stroke-width="1.6"/>
+<text x="360" y="1044.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">formula</text>
+<text x="615" y="1044.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">distinct tactics × 6.0</text>
+<text x="615" y="1065.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">× corroboration</text>
+<text x="360" y="1087.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">corroboration</text>
+<text x="615" y="1087.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">#scenarios / #tactics ≤1</text>
+<text x="360" y="1108.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">8 ATT&amp;CK tactics</text>
+<text x="615" y="1130.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">recon · credential-access</text>
+<text x="615" y="1151.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">persistence · priv-esc</text>
+<text x="615" y="1173.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">defense-evasion · lateral</text>
+<text x="615" y="1194.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">exfiltration · impact</text>
+<text x="360" y="1216.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">map</text>
+<text x="615" y="1216.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">tactic_map.json · 195 keys</text>
+<rect x="650" y="990" width="285" height="250" rx="13" fill="#262b33" stroke="#59636f" stroke-width="1.5"/>
+<text x="665" y="1015" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#e7ebf0" font-weight="700" text-anchor="start">3 · Combo bonus</text>
+<line x1="665" y1="1024" x2="920" y2="1024" stroke="#49535f" stroke-width="1.6"/>
+<text x="665" y="1044.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">documented tactic chains</text>
+<text x="665" y="1065.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">worse together than apart</text>
+<text x="665" y="1087.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">combos.json · 9 combos</text>
+<text x="665" y="1130.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">Full intrusion chain</text>
+<text x="920" y="1130.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">+18</text>
+<text x="665" y="1151.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">Blind-then-destroy</text>
+<text x="920" y="1151.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">+14</text>
+<text x="665" y="1173.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">Escalate-and-spread</text>
+<text x="920" y="1173.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">+12</text>
+<text x="665" y="1194.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">Blind-then-steal</text>
+<text x="920" y="1194.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">+12</text>
+<text x="665" y="1216.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">Creds escalated</text>
+<text x="920" y="1216.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">+10</text>
+<rect x="955" y="990" width="285" height="250" rx="13" fill="#262b33" stroke="#59636f" stroke-width="1.5"/>
+<text x="970" y="1015" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#e7ebf0" font-weight="700" text-anchor="start">4 · Burstiness  ×</text>
+<line x1="970" y1="1024" x2="1225" y2="1024" stroke="#49535f" stroke-width="1.6"/>
+<text x="970" y="1044.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">peak count</text>
+<text x="1225" y="1044.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">in a 3600 s rolling window</text>
+<text x="970" y="1065.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">multiplier</text>
+<text x="1225" y="1065.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">1 + 0.5 × clustering</text>
+<text x="1225" y="1087.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">        × recency</text>
+<text x="970" y="1108.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">clustering</text>
+<text x="1225" y="1108.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">(peak−1)/(timed−1)</text>
+<text x="970" y="1130.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">recency</text>
+<text x="1225" y="1130.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">0.5 ^ (age / 86400 s)</text>
+<text x="1225" y="1151.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">half-life = 1 day</text>
+<text x="970" y="1194.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#aab4c2" font-weight="600" text-anchor="start">note</text>
+<text x="1225" y="1194.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">same findings smeared</text>
+<text x="1225" y="1216.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.8" fill="#cdd6e1" font-weight="400" text-anchor="end">over days  →  × 1.0</text>
+<line x1="640" y1="1240" x2="640" y2="1264" stroke="#49535f" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="250" y="1264" width="780" height="76" rx="13" fill="#203042" stroke="#3f6187" stroke-width="1.5"/>
+<text x="270" y="1293" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13.5" fill="#eaf1f8" font-weight="700" text-anchor="start" letter-spacing="0.5">SCORE RESULT</text>
+<text x="410" y="1293" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" fill="#c3d2e2" font-weight="400" text-anchor="start">total · band · full per-component breakdown  (.explain())</text>
+<text x="270" y="1318" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" fill="#aebfd2" font-weight="400" text-anchor="start">bands:  low ≥ 4   ·   medium ≥ 18   ·   high ≥ 40   ·   critical ≥ 70      (total is open-ended; band = how alarmed to be)</text>
+<rect x="40" y="1362" width="1200" height="52" rx="11" fill="#10151b" stroke="#28313c" stroke-width="1.2"/>
+<text x="60" y="1383" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#6f7d8e" font-weight="700" text-anchor="start" letter-spacing="1.5">GUARANTEES</text>
+<text x="60" y="1402" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#b9c4d1" font-weight="400" text-anchor="start">Read-only &amp; offline   ·   Deterministic — same (events, config) → same findings   ·   Transparent — every finding names the number it crossed   ·   No ML, no black box   ·   Baselines operator-supplied → abstain, never guess</text>
+</svg>

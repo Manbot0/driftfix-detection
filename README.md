@@ -18,6 +18,18 @@ Part of the **driftfix** family:
   — a thin, read-only front door that fans one request across all three engines
   and merges their findings into a single correlated timeline.
 
+## How a run flows
+
+One pass, logs to an explainable incident score: offline inputs → ingest → parse
+→ the three detector sources (147 in total) → one evidence bundle → the
+deterministic four-part score. Every threshold and weight shown is the engine's
+own default, read from `config.py` / `scoring.py` and the versioned data files.
+
+![driftfix-detection exploration graph: CloudTrail logs, DetectionConfig and
+offline geo maps flow through ingest and parse into the core (7), service-catalog
+(130) and correlation (10) detectors, producing an evidence bundle that the
+deterministic scorer turns into a banded, fully broken-down incident score.](docs/detection-pipeline.svg)
+
 ## Why a separate engine
 
 The other two engines are **deterministic by contract**: they match a fixed set
