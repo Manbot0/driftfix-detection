@@ -118,8 +118,8 @@ principals involved.
 | `failed_login_bruteforce` | high | ≥ N failed `ConsoleLogin`s within a window, by one principal **or** sprayed from one source IP across accounts | `rate.failed_login_min_count`, `rate.failed_login_window_seconds` |
 | `high_rate_access_denied` | medium | ≥ N `AccessDenied`/`UnauthorizedOperation` within a window, by one principal **or** aggregated by source IP / access key (distributed enumeration) | `rate.access_denied_min_count`, `rate.access_denied_window_seconds` |
 | `first_seen_principal` | medium | a principal absent from `known_principals` | `first_seen.known_principals` |
-| `first_seen_origin` | medium | a known principal acts from a region/ASN outside its baseline | `first_seen.known_regions`, `first_seen.known_asns`, `asn_map` |
-| `impossible_travel` | high | successful `ConsoleLogin`s too far apart, too fast | `travel.max_speed_kmh`, `travel.min_distance_km`, `geo_map` |
+| `first_seen_origin` | medium | a known principal — or an assumed-role session matched by its **role** — acts from a region/ASN outside its baseline | `first_seen.known_regions`, `first_seen.known_asns`, `asn_map` |
+| `impossible_travel` | high | any event's source IP geo for one principal/session too far apart, too fast (covers STS session-token theft, not just console logins) | `travel.max_speed_kmh`, `travel.min_distance_km`, `geo_map` |
 
 ### 2. The data-table family — 100+ sensitive API families
 

@@ -25,7 +25,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from .base import (S3, SIGNIN, Detector, _SAMPLE)
+from .base import (S3, Detector, _SAMPLE)
 from .base import by_principal as _by_principal
 from .base import peak_window as _peak_window
 from .base import principals_in as _principals_in
@@ -235,10 +235,18 @@ def detect_first_seen_origin(bundle: EvidenceBundle, events: list[ParsedEvent],
     unresolved_asn = 0
     examined = 0
     for principal, evs in sorted(_by_principal(events).items()):
+        # Assumed-role sessions have a session-scoped username that no baseline
+        # can match; fall back to the role name so a baseline keyed by role covers
+        # every session of it.
+        role = next((e.assumed_role_name for e in evs if e.assumed_role_name), None)
         known_regions = fs.known_regions.get(principal)
+        if known_regions is None and role is not None:
+            known_regions = fs.known_regions.get(role)
         known_asns = fs.known_asns.get(principal)
+        if known_asns is None and role is not None:
+            known_asns = fs.known_asns.get(role)
         if known_regions is None and known_asns is None:
-            continue  # no baseline for this principal -> nothing to compare
+            continue  # no baseline for this principal or its role -> nothing to compare
         examined += 1
         new_regions: dict[str, ParsedEvent] = {}
         new_asns: dict[str, ParsedEvent] = {}
@@ -291,22 +299,29 @@ def detect_first_seen_origin(bundle: EvidenceBundle, events: list[ParsedEvent],
 
 def detect_impossible_travel(bundle: EvidenceBundle, events: list[ParsedEvent],
                              config: DetectionConfig) -> dict[str, Any]:
-    """Console logins too far apart, too fast -> impossible travel.
+    """A credential/identity used from two places too far apart, too fast.
 
-    Correlates a principal's successful ConsoleLogins (signin.amazonaws.com) in
-    time order: for each consecutive pair whose source IPs both resolve via the
-    operator's geo_map, compute great-circle distance / elapsed hours = implied
-    speed. Above the configured max speed (and past a minimum distance), the two
-    sessions cannot be the same person travelling. Console logins are keyed on
-    source IP + geo, never awsRegion (root/global sign-ins are always logged in
-    us-east-1, so region says nothing about location)."""
+    Every event's source IP reveals where a credential was used, not only console
+    sign-ins, so this correlates a principal's/session's activity across ALL events
+    in time order. For each consecutive pair whose source IPs both resolve via the
+    operator's geo_map, implied speed = great-circle distance / elapsed hours;
+    above the configured max speed (past a minimum distance) the two events cannot
+    be the same identity travelling. Keyed on the per-event principal, which for an
+    assumed-role caller is session-scoped -- so two uses of one session token from
+    far apart (stolen-session travel) are caught, which a console-only check misses.
+
+    Keyed on source IP + geo, never awsRegion (root/global calls are logged in
+    us-east-1, so region says nothing about location). `only_successful` drops
+    failed console sign-ins (a probe, not a session use); API events always count.
+    Needs an offline geo_map; with none supplied, travel is not evaluated."""
     t = config.travel
-    logins = [e for e in events if e.event_source == SIGNIN and e.name == "ConsoleLogin"]
-    if t.only_successful:
-        logins = [e for e in logins if (e.console_login_result or "").lower() == "success"]
+    if not config.geo_map:
+        return {"detector": "impossible_travel", "pairs_checked": 0,
+                "unresolved_login_ips": 0}
+    candidates = events if not t.only_successful else [e for e in events if not e.login_failed]
     unresolved = 0
     pairs_checked = 0
-    for principal, evs in sorted(_by_principal(logins).items()):
+    for principal, evs in sorted(_by_principal(candidates).items()):
         timed, _ = _timed(evs)
         prev = None
         for e in timed:
@@ -326,17 +341,17 @@ def detect_impossible_travel(bundle: EvidenceBundle, events: list[ParsedEvent],
                     if implied > t.max_speed_kmh:
                         bundle.add_finding(
                             "impossible_travel", Severity.HIGH,
-                            "Impossible travel between console logins",
-                            f"Principal {principal} logged in from "
+                            "Impossible travel for a principal/credential",
+                            f"Principal {principal} was active from "
                             f"{prev_pt.label or prev_e.source_ip} then "
                             f"{pt.label or e.source_ip} -- {dist:.0f} km apart -- "
                             f"{hours:.2f}h apart, an implied "
                             f"{'instantaneous' if hours == 0 else f'{implied:.0f} km/h'} "
                             f"(max plausible {t.max_speed_kmh:.0f} km/h). The two "
-                            f"sessions cannot be the same person travelling. "
-                            f"Containment: treat one session as an intruder -- "
-                            f"invalidate sessions, force re-auth with MFA, review "
-                            f"actions from both IPs.",
+                            f"events cannot be the same identity travelling; for an "
+                            f"assumed-role session this is one session token used from "
+                            f"two places. Containment: invalidate the session/credential, "
+                            f"force re-auth with MFA, review actions from both IPs.",
                             evidence=[
                                 {"principal": principal,
                                  "distance_km": round(dist, 1),
@@ -349,6 +364,7 @@ def detect_impossible_travel(bundle: EvidenceBundle, events: list[ParsedEvent],
                                         "location": pt.label or None}},
                             ],
                         )
+                        break  # one travel finding per principal/session is enough
             prev = (e, pt)
     return {"detector": "impossible_travel", "pairs_checked": pairs_checked,
             "unresolved_login_ips": unresolved}
@@ -450,8 +466,8 @@ CORE_DETECTORS: tuple[Detector, ...] = (
              Severity.MEDIUM, "region (from event) or ASN (from asn_map) outside a principal's baseline",
              ("first_seen.known_regions", "first_seen.known_asns"), True,
              detect_first_seen_origin, source="core"),
-    Detector("impossible_travel", "Impossible travel between console logins",
-             Severity.HIGH, "signin.amazonaws.com ConsoleLogin pairs, geo_map + speed",
+    Detector("impossible_travel", "Impossible travel for a principal/credential",
+             Severity.HIGH, "any event's sourceIPAddress geo per principal/session (incl. STS), geo_map + speed",
              ("travel.max_speed_kmh", "travel.min_distance_km", "travel.only_successful"), False,
              detect_impossible_travel, source="core"),
     Detector("failed_login_bruteforce", "Failed-console-login burst (brute force)",

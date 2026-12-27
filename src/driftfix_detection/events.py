@@ -123,6 +123,31 @@ class ParsedEvent:
         return None
 
     @property
+    def assumed_role_name(self) -> str | None:
+        """The IAM role behind an assumed-role session, if any.
+
+        For an assumed-role caller the per-call `username` is session-scoped
+        (``AROAID:session``), which never matches an operator baseline keyed by a
+        stable name. The role (from `sessionContext.sessionIssuer.userName`, or
+        parsed from the `assumed-role/<Role>/<session>` ARN) is that stable key, so
+        origin baselines can be keyed by role and still cover every session."""
+        identity = self.raw.get("userIdentity")
+        if not isinstance(identity, dict):
+            return None
+        sess = identity.get("sessionContext", {})
+        issuer = sess.get("sessionIssuer", {}) if isinstance(sess, dict) else {}
+        if isinstance(issuer, dict):
+            name = issuer.get("userName")
+            if isinstance(name, str) and name:
+                return name
+        arn = identity.get("arn")
+        if isinstance(arn, str) and ":assumed-role/" in arn:
+            role = arn.split(":assumed-role/", 1)[1].split("/", 1)[0]
+            if role:
+                return role
+        return None
+
+    @property
     def assumed_account_id(self) -> str | None:
         """For AssumeRole: the AWS account of the target role, parsed from
         `requestParameters.roleArn` (arn:aws:iam::<ACCOUNT>:role/...).

@@ -1,6 +1,7 @@
 """First-time-seen principal and first-time-seen origin (region/ASN). Hermetic."""
 
-from conftest import BASE, findings, generic_event, iso, s3_event, write_log
+from conftest import (BASE, assumed_role_event, findings, generic_event, iso,
+                      s3_event, write_log)
 
 from driftfix_detection.analyze import analyze
 from driftfix_detection.config import DetectionConfig
@@ -77,5 +78,25 @@ def test_origin_only_evaluates_principals_with_baseline(tmp_path):
     # mallory has no baseline entry -> not evaluated even from a new region.
     cfg = {"first_seen": {"known_regions": {"alice": ["us-east-1"]}}}
     recs = [s3_event("GetObject", iso(BASE), "mallory", region="ap-south-1")]
+    bundle = _scan(tmp_path, recs, cfg)
+    assert not findings(bundle, "first_seen_origin")
+
+
+def test_origin_matches_role_baseline_for_sts_session(tmp_path):
+    # Baseline keyed by ROLE name. An assumed-role session (session-scoped
+    # username that can't match a baseline) acting from a new region is still
+    # caught via its role -- covering STS sessions, not just IAM users.
+    cfg = {"first_seen": {"known_regions": {"DeployRole": ["us-east-1"]}}}
+    recs = [assumed_role_event("DescribeInstances", "ec2.amazonaws.com", iso(BASE),
+                               "DeployRole", "sess-7a1", region="eu-west-1")]
+    bundle = _scan(tmp_path, recs, cfg)
+    hit = findings(bundle, "first_seen_origin")
+    assert hit and "eu-west-1" in hit[0]["evidence"][0]["new_regions"]
+
+
+def test_origin_quiet_when_sts_region_in_role_baseline(tmp_path):
+    cfg = {"first_seen": {"known_regions": {"DeployRole": ["us-east-1", "eu-west-1"]}}}
+    recs = [assumed_role_event("DescribeInstances", "ec2.amazonaws.com", iso(BASE),
+                               "DeployRole", "sess-7a1", region="eu-west-1")]
     bundle = _scan(tmp_path, recs, cfg)
     assert not findings(bundle, "first_seen_origin")

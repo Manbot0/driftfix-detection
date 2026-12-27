@@ -43,7 +43,7 @@ def _coverage(bundle: EvidenceBundle, events: list[ParsedEvent],
                    f"{sorted(abstained)}. Supply the relevant baseline in config to "
                    f"enable them.")
     if unresolved_ips:
-        detail += (f" {unresolved_ips} console-login source IP(s) had no geo_map entry "
+        detail += (f" {unresolved_ips} source IP(s) had no geo_map entry "
                    f"and were skipped by impossible-travel (not guessed).")
     if unresolved_asn:
         detail += (f" {unresolved_asn} event(s) had no asn_map entry and were skipped "

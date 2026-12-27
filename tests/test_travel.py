@@ -1,6 +1,7 @@
-"""Impossible-travel on console logins. Hermetic (offline geo map)."""
+"""Impossible-travel across all events, incl. STS sessions. Hermetic (offline geo)."""
 
-from conftest import BASE, console_login, findings, iso, write_log
+from conftest import (BASE, assumed_role_event, console_login, findings, iso,
+                      write_log)
 
 from driftfix_detection.analyze import analyze
 from driftfix_detection.config import DetectionConfig
@@ -94,3 +95,46 @@ def test_travel_is_per_principal(tmp_path):
     ]
     bundle = _scan(tmp_path, recs, GEO)
     assert not findings(bundle, "impossible_travel")
+
+
+def test_travel_covers_non_login_api_events(tmp_path):
+    # Not a console login: two S3 API calls by one IAM user from NYC then Tokyo
+    # an hour apart still fire -- travel is no longer console-only.
+    from conftest import s3_event
+    recs = [
+        s3_event("GetObject", iso(BASE, 0), "alice", source_ip=NYC, event_id="g1"),
+        s3_event("GetObject", iso(BASE, 3600), "alice", source_ip=TOKYO, event_id="g2"),
+    ]
+    bundle = _scan(tmp_path, recs, GEO)
+    hit = findings(bundle, "impossible_travel")
+    assert hit and hit[0]["evidence"][0]["implied_speed_kmh"] > 900
+
+
+def test_travel_catches_stolen_sts_session_token(tmp_path):
+    # One assumed-role SESSION (same role + session name) used from NYC then Tokyo
+    # an hour apart: session-scoped username ties the two events together, so the
+    # stolen-session travel fires -- the gap a console-only check missed.
+    recs = [
+        assumed_role_event("DescribeInstances", "ec2.amazonaws.com", iso(BASE, 0),
+                           "DeployRole", "sess-7a1", source_ip=NYC,
+                           access_key="ASIASESSION", event_id="s1"),
+        assumed_role_event("RunInstances", "ec2.amazonaws.com", iso(BASE, 3600),
+                           "DeployRole", "sess-7a1", source_ip=TOKYO,
+                           access_key="ASIASESSION", event_id="s2"),
+    ]
+    bundle = _scan(tmp_path, recs, GEO)
+    hit = findings(bundle, "impossible_travel")
+    assert hit and hit[0]["severity"] == "high"
+    assert hit[0]["evidence"][0]["distance_km"] > 10000
+
+
+def test_travel_not_evaluated_without_geo_map(tmp_path):
+    # No geo_map supplied -> travel cannot be computed; no finding, and it does
+    # not inflate the coverage unresolved count for unrelated events.
+    recs = [
+        console_login(iso(BASE, 0), "alice", NYC),
+        console_login(iso(BASE, 3600), "alice", TOKYO),
+    ]
+    bundle = _scan(tmp_path, recs, {})
+    assert not findings(bundle, "impossible_travel")
+    assert "geo_map" not in findings(bundle, "coverage")[0]["detail"]

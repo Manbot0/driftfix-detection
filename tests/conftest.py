@@ -69,6 +69,33 @@ def generic_event(name, source, time, user, region="us-east-1", source_ip="203.0
     return rec
 
 
+def assumed_role_event(name, source, time, role, session, region="us-east-1",
+                       source_ip="203.0.113.9", access_key=None, event_id=None,
+                       account="123456789012"):
+    """An STS assumed-role caller: session-scoped username, role in sessionIssuer."""
+    identity = {
+        "type": "AssumedRole",
+        "principalId": f"AROAEXAMPLE:{session}",
+        "arn": f"arn:aws:sts::{account}:assumed-role/{role}/{session}",
+        "accountId": account,
+        "sessionContext": {"sessionIssuer": {
+            "type": "Role", "userName": role,
+            "arn": f"arn:aws:iam::{account}:role/{role}"}},
+    }
+    if access_key is not None:
+        identity["accessKeyId"] = access_key
+    return {
+        "eventID": event_id or f"{name}-{session}-{time}",
+        "eventName": name,
+        "eventSource": source,
+        "eventTime": time,
+        "managementEvent": True,
+        "awsRegion": region,
+        "sourceIPAddress": source_ip,
+        "userIdentity": identity,
+    }
+
+
 def write_log(path, records, gz=False):
     payload = json.dumps({"Records": records})
     if gz:
