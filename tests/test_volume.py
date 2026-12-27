@@ -39,12 +39,62 @@ def test_high_volume_window_respected(tmp_path):
     assert not findings(bundle, "high_volume_s3_get")
 
 
-def test_volume_is_per_principal(tmp_path):
-    # 4 reads each by two principals: neither alone crosses 5.
-    recs = ([s3_event("GetObject", iso(BASE, s), "alice") for s in range(0, 40, 10)]
-            + [s3_event("GetObject", iso(BASE, s), "bob") for s in range(0, 40, 10)])
+def test_distinct_actors_below_threshold_stay_quiet(tmp_path):
+    # 4 reads each by two principals on DIFFERENT IPs (no shared key): no single
+    # principal, IP or key crosses 5, so nothing fires.
+    recs = ([s3_event("GetObject", iso(BASE, s), "alice", source_ip="203.0.113.1")
+             for s in range(0, 40, 10)]
+            + [s3_event("GetObject", iso(BASE, s), "bob", source_ip="203.0.113.2")
+               for s in range(0, 40, 10)])
     bundle = _scan(tmp_path, recs, GET_CFG)
     assert not findings(bundle, "high_volume_s3_get")
+
+
+def test_volume_aggregates_across_principals_on_shared_ip(tmp_path):
+    # The evasion case: 3 reads each by alice and bob (neither crosses 5) but from
+    # ONE source IP -> the IP dimension sees 6 and fires. Per-principal counting
+    # alone would miss this (session-hopping to stay under the threshold).
+    recs = ([s3_event("GetObject", iso(BASE, s), "alice", source_ip="198.51.100.5",
+                       event_id=f"a{s}") for s in range(0, 30, 10)]
+            + [s3_event("GetObject", iso(BASE, s + 5), "bob", source_ip="198.51.100.5",
+                        event_id=f"b{s}") for s in range(0, 30, 10)])
+    bundle = _scan(tmp_path, recs, GET_CFG)
+    hits = findings(bundle, "high_volume_s3_get")
+    assert len(hits) == 1
+    ev = hits[0]["evidence"][0]
+    assert ev["dimension"] == "source_ip" and ev["key"] == "198.51.100.5"
+    assert ev["peak_count"] >= 5
+    assert ev["distinct_principals"] == ["alice", "bob"]
+
+
+def test_volume_single_principal_not_double_counted(tmp_path):
+    # One principal, one IP, 6 reads: only the principal dimension fires -- the IP
+    # dimension is suppressed because its peak spans a single principal.
+    recs = [s3_event("GetObject", iso(BASE, s), "solo", source_ip="198.51.100.6")
+            for s in range(0, 60, 10)]
+    bundle = _scan(tmp_path, recs, GET_CFG)
+    hits = findings(bundle, "high_volume_s3_get")
+    assert len(hits) == 1
+    assert hits[0]["evidence"][0]["dimension"] == "principal"
+    assert hits[0]["evidence"][0]["principal"] == "solo"
+
+
+def test_volume_aggregates_by_access_key_across_principals(tmp_path):
+    # One stolen access key used under two principal names from DIFFERENT IPs:
+    # neither principal nor either IP crosses 5, but the access-key dimension
+    # aggregates 6 across both principals and fires.
+    recs = ([s3_event("GetObject", iso(BASE, s), "sessA", source_ip="198.51.100.11",
+                       access_key="AKIASTOLEN", event_id=f"ka{s}")
+             for s in range(0, 30, 10)]
+            + [s3_event("GetObject", iso(BASE, s + 5), "sessB", source_ip="198.51.100.12",
+                        access_key="AKIASTOLEN", event_id=f"kb{s}")
+               for s in range(0, 30, 10)])
+    bundle = _scan(tmp_path, recs, GET_CFG)
+    hits = findings(bundle, "high_volume_s3_get")
+    assert len(hits) == 1
+    ev = hits[0]["evidence"][0]
+    assert ev["dimension"] == "access_key" and ev["key"] == "AKIASTOLEN"
+    assert ev["distinct_principals"] == ["sessA", "sessB"]
 
 
 def test_bulk_delete_fires(tmp_path):

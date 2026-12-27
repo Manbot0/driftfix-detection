@@ -22,6 +22,7 @@ Conventions shared by all detectors:
 
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Any
 
 from .base import (S3, SIGNIN, Detector, _SAMPLE)
@@ -38,80 +39,149 @@ from .tables import build_table_detectors
 
 
 # --------------------------------------------------------------------------- #
+# Multi-dimension windowed-burst aggregation
+# --------------------------------------------------------------------------- #
+# A per-principal count is evadable: an attacker spreads one burst across many
+# short-lived principals -- each assumed-role session gets a distinct username --
+# so every per-principal count stays under the line while the real total is well
+# over it. The windowed detectors therefore aggregate over THREE dimensions --
+# principal, source IP, and access key -- and fire when ANY of them crosses the
+# threshold. The non-principal dimensions fire only when their peak spans >= 2
+# distinct principals: that is precisely the case the per-principal view misses,
+# and gating on it means a single principal's burst (already reported under the
+# principal dimension) is never double-counted. Pure and deterministic.
+_DIMENSIONS: tuple[tuple[str, Any], ...] = (
+    ("principal", lambda e: e.username),
+    ("source_ip", lambda e: e.source_ip),
+    ("access_key", lambda e: e.access_key_id),
+)
+
+
+def _dimensional_bursts(events: list[ParsedEvent], window: int,
+                        threshold: int) -> list[dict[str, Any]]:
+    """Peak-window bursts across the principal / source_ip / access_key dimensions.
+
+    Dimensions run in fixed order and groups are sorted by key, so the output is
+    fully deterministic. Returns one dict per firing: ``{dimension, key, count,
+    peak, principals}``."""
+    out: list[dict[str, Any]] = []
+    for dim, keyfn in _DIMENSIONS:
+        groups: dict[str, list[ParsedEvent]] = defaultdict(list)
+        for ev in events:
+            k = keyfn(ev)
+            if k:
+                groups[k].append(ev)
+        for key, evs in sorted(groups.items()):
+            timed, _dropped = _timed(evs)
+            count, li, ri = _peak_window(timed, window)
+            if count < threshold:
+                continue
+            peak = timed[li:ri + 1]
+            principals = sorted({e.username for e in peak if e.username})
+            if dim != "principal" and len(principals) < 2:
+                continue  # identical to the principal finding; do not duplicate
+            out.append({"dimension": dim, "key": key, "count": count,
+                        "peak": peak, "principals": principals})
+    return out
+
+
+def _actor_phrase(b: dict[str, Any]) -> str:
+    if b["dimension"] == "principal":
+        return f"Principal {b['key']}"
+    label = "Source IP" if b["dimension"] == "source_ip" else "Access key"
+    return f"{label} {b['key']} (aggregated across {len(b['principals'])} principals)"
+
+
+def _spread_note(b: dict[str, Any]) -> str:
+    if b["dimension"] == "principal":
+        return ""
+    origin = "source IP" if b["dimension"] == "source_ip" else "access key"
+    return (f" This burst is spread across {len(b['principals'])} principals from "
+            f"one {origin} -- a per-principal count would miss it (session-hopping "
+            f"to stay under the threshold).")
+
+
+def _burst_evidence(b: dict[str, Any], window: int, threshold: int) -> dict[str, Any]:
+    peak = b["peak"]
+    block: dict[str, Any] = {
+        "dimension": b["dimension"],
+        "peak_count": b["count"],
+        "window_seconds": window,
+        "threshold": threshold,
+        "window_start": peak[0].time,
+        "window_end": peak[-1].time,
+    }
+    if b["dimension"] == "principal":
+        block["principal"] = b["key"]
+    else:
+        block["key"] = b["key"]
+        block["distinct_principals"] = b["principals"]
+    return block
+
+
+def _spread_title(base: str, b: dict[str, Any]) -> str:
+    return base if b["dimension"] == "principal" else f"{base} spread across principals"
+
+
+# --------------------------------------------------------------------------- #
 # Detectors
 # --------------------------------------------------------------------------- #
 def detect_high_volume_s3_get(bundle: EvidenceBundle, events: list[ParsedEvent],
                               config: DetectionConfig) -> dict[str, Any]:
-    """High-volume S3 GetObject per principal in a sliding window -> exfiltration.
+    """High-volume S3 GetObject in a sliding window -> exfiltration.
 
     Volume is the whole signal: a single GetObject is benign; hundreds in minutes
-    by one principal is the exfil the deterministic engine cannot distinguish from
-    normal reads (it has no notion of 'how many')."""
+    is the exfil the deterministic engine cannot distinguish from normal reads (it
+    has no notion of 'how many'). Aggregated over principal, source IP and access
+    key, so exfil spread across many assumed-role sessions is not hidden by the
+    per-principal threshold."""
     cfg = config.volume
     reads = [e for e in events if e.event_source == S3 and e.name == "GetObject"]
-    examined = 0
-    for principal, evs in sorted(_by_principal(reads).items()):
-        timed, _dropped = _timed(evs)
-        examined += len(timed)
-        count, li, ri = _peak_window(timed, cfg.get_window_seconds)
-        if count >= cfg.get_min_count:
-            peak = timed[li:ri + 1]
-            bundle.add_finding(
-                "high_volume_s3_get", Severity.HIGH,
-                "High-volume S3 GetObject (possible exfiltration)",
-                f"Principal {principal} ran {count} GetObject calls within "
-                f"{cfg.get_window_seconds}s (threshold {cfg.get_min_count}). A read "
-                f"burst at this rate is object-level exfiltration, not normal access. "
-                f"Containment: review the principal's reads and the buckets in the "
-                f"evidence; revoke s3:GetObject and treat the read objects as exposed.",
-                evidence=[
-                    {"principal": principal,
-                     "peak_count": count,
-                     "window_seconds": cfg.get_window_seconds,
-                     "threshold": cfg.get_min_count,
-                     "window_start": peak[0].time,
-                     "window_end": peak[-1].time},
-                    {"sample": [e.to_dict() for e in peak[:_SAMPLE]]},
-                ],
-            )
+    examined = len(_timed(reads)[0])
+    for b in _dimensional_bursts(reads, cfg.get_window_seconds, cfg.get_min_count):
+        bundle.add_finding(
+            "high_volume_s3_get", Severity.HIGH,
+            _spread_title("High-volume S3 GetObject (possible exfiltration)", b),
+            f"{_actor_phrase(b)} ran {b['count']} GetObject calls within "
+            f"{cfg.get_window_seconds}s (threshold {cfg.get_min_count}). A read burst "
+            f"at this rate is object-level exfiltration, not normal access."
+            f"{_spread_note(b)} Containment: review the reads and the buckets in the "
+            f"evidence; revoke s3:GetObject and treat the read objects as exposed.",
+            evidence=[
+                _burst_evidence(b, cfg.get_window_seconds, cfg.get_min_count),
+                {"sample": [e.to_dict() for e in b["peak"][:_SAMPLE]]},
+            ],
+        )
     return {"detector": "high_volume_s3_get", "events_examined": examined}
 
 
 def detect_bulk_s3_delete(bundle: EvidenceBundle, events: list[ParsedEvent],
                           config: DetectionConfig) -> dict[str, Any]:
-    """Bulk S3 delete rate per principal in a sliding window -> ransomware destruction.
+    """Bulk S3 delete rate in a sliding window -> ransomware destruction.
 
     Keys on DeleteObject + DeleteObjects. (Per AWS docs a single bulk DeleteObjects
     call emits one DeleteObjects record plus a DeleteObject record per key, so this
-    counts deletion *operations*; the rate, not any one call, is the signal.)"""
+    counts deletion *operations*; the rate, not any one call, is the signal.)
+    Aggregated over principal, source IP and access key so a destruction run
+    fanned out across sessions is not masked by the per-principal threshold."""
     cfg = config.volume
     dels = [e for e in events if e.event_source == S3
             and e.name in ("DeleteObject", "DeleteObjects")]
-    examined = 0
-    for principal, evs in sorted(_by_principal(dels).items()):
-        timed, _dropped = _timed(evs)
-        examined += len(timed)
-        count, li, ri = _peak_window(timed, cfg.delete_window_seconds)
-        if count >= cfg.delete_min_count:
-            peak = timed[li:ri + 1]
-            bundle.add_finding(
-                "bulk_s3_delete", Severity.HIGH,
-                "Bulk S3 object deletion (possible ransomware)",
-                f"Principal {principal} ran {count} delete operations within "
-                f"{cfg.delete_window_seconds}s (threshold {cfg.delete_min_count}). A "
-                f"destruction rate like this is ransomware/wiper behaviour at the data "
-                f"layer. Containment: suspend the principal, verify versioning + "
-                f"MFA-delete, and restore affected objects from noncurrent versions.",
-                evidence=[
-                    {"principal": principal,
-                     "peak_count": count,
-                     "window_seconds": cfg.delete_window_seconds,
-                     "threshold": cfg.delete_min_count,
-                     "window_start": peak[0].time,
-                     "window_end": peak[-1].time},
-                    {"sample": [e.to_dict() for e in peak[:_SAMPLE]]},
-                ],
-            )
+    examined = len(_timed(dels)[0])
+    for b in _dimensional_bursts(dels, cfg.delete_window_seconds, cfg.delete_min_count):
+        bundle.add_finding(
+            "bulk_s3_delete", Severity.HIGH,
+            _spread_title("Bulk S3 object deletion (possible ransomware)", b),
+            f"{_actor_phrase(b)} ran {b['count']} delete operations within "
+            f"{cfg.delete_window_seconds}s (threshold {cfg.delete_min_count}). A "
+            f"destruction rate like this is ransomware/wiper behaviour at the data "
+            f"layer.{_spread_note(b)} Containment: suspend the actor, verify versioning "
+            f"+ MFA-delete, and restore affected objects from noncurrent versions.",
+            evidence=[
+                _burst_evidence(b, cfg.delete_window_seconds, cfg.delete_min_count),
+                {"sample": [e.to_dict() for e in b["peak"][:_SAMPLE]]},
+            ],
+        )
     return {"detector": "bulk_s3_delete", "events_examined": examined}
 
 
@@ -296,33 +366,27 @@ def detect_failed_login_bruteforce(bundle: EvidenceBundle, events: list[ParsedEv
     because those live in VPC Flow Logs, not CloudTrail (said plainly in COVERAGE)."""
     cfg = config.rate
     fails = [e for e in events if e.login_failed]
-    examined = 0
-    for principal, evs in sorted(_by_principal(fails).items()):
-        timed, _dropped = _timed(evs)
-        examined += len(timed)
-        count, li, ri = _peak_window(timed, cfg.failed_login_window_seconds)
-        if count >= cfg.failed_login_min_count:
-            peak = timed[li:ri + 1]
-            bundle.add_finding(
-                "failed_login_bruteforce", Severity.HIGH,
-                "Failed-console-login burst (possible brute force)",
-                f"Principal {principal} had {count} failed console sign-ins within "
-                f"{cfg.failed_login_window_seconds}s (threshold {cfg.failed_login_min_count}). "
-                f"A failure rate like this against one identity is password guessing or "
-                f"credential stuffing, not fat-fingering. Containment: confirm whether any "
-                f"later sign-in SUCCEEDED (check impossible_travel and the account's "
-                f"successful logins), force a password reset with MFA, and review session "
-                f"activity if a success followed.",
-                evidence=[
-                    {"principal": principal,
-                     "peak_count": count,
-                     "window_seconds": cfg.failed_login_window_seconds,
-                     "threshold": cfg.failed_login_min_count,
-                     "window_start": peak[0].time,
-                     "window_end": peak[-1].time},
-                    {"sample": [e.to_dict() for e in peak[:_SAMPLE]]},
-                ],
-            )
+    examined = len(_timed(fails)[0])
+    for b in _dimensional_bursts(fails, cfg.failed_login_window_seconds,
+                                 cfg.failed_login_min_count):
+        # The source-IP dimension here is credential stuffing / password spraying:
+        # one origin failing sign-ins against many accounts.
+        bundle.add_finding(
+            "failed_login_bruteforce", Severity.HIGH,
+            _spread_title("Failed-console-login burst (possible brute force)", b),
+            f"{_actor_phrase(b)} had {b['count']} failed console sign-ins within "
+            f"{cfg.failed_login_window_seconds}s (threshold {cfg.failed_login_min_count}). "
+            f"A failure rate like this is password guessing or credential stuffing, not "
+            f"fat-fingering.{_spread_note(b)} Containment: confirm whether any later "
+            f"sign-in SUCCEEDED (check impossible_travel and the accounts' successful "
+            f"logins), force a password reset with MFA, and review session activity if a "
+            f"success followed.",
+            evidence=[
+                _burst_evidence(b, cfg.failed_login_window_seconds,
+                                cfg.failed_login_min_count),
+                {"sample": [e.to_dict() for e in b["peak"][:_SAMPLE]]},
+            ],
+        )
     return {"detector": "failed_login_bruteforce", "events_examined": examined}
 
 
@@ -339,35 +403,28 @@ def detect_high_rate_access_denied(bundle: EvidenceBundle, events: list[ParsedEv
     we do not have (said plainly in COVERAGE)."""
     cfg = config.rate
     denied = [e for e in events if e.is_access_denied]
-    examined = 0
-    for principal, evs in sorted(_by_principal(denied).items()):
-        timed, _dropped = _timed(evs)
-        examined += len(timed)
-        count, li, ri = _peak_window(timed, cfg.access_denied_window_seconds)
-        if count >= cfg.access_denied_min_count:
-            peak = timed[li:ri + 1]
-            denied_apis = sorted({f"{e.event_source}:{e.name}" for e in peak})
-            bundle.add_finding(
-                "high_rate_access_denied", Severity.MEDIUM,
-                "High rate of AccessDenied (possible permission enumeration)",
-                f"Principal {principal} drew {count} authorization denials within "
-                f"{cfg.access_denied_window_seconds}s (threshold {cfg.access_denied_min_count}), "
-                f"across {len(denied_apis)} distinct API(s). A denial burst like this is a "
-                f"principal probing the edges of its permissions -- reconnaissance, often "
-                f"early in an intrusion. Containment: review what the principal was reaching "
-                f"for, confirm the identity is expected, and if not, disable it and audit the "
-                f"calls that were NOT denied.",
-                evidence=[
-                    {"principal": principal,
-                     "peak_count": count,
-                     "window_seconds": cfg.access_denied_window_seconds,
-                     "threshold": cfg.access_denied_min_count,
-                     "distinct_apis": denied_apis[:_SAMPLE],
-                     "window_start": peak[0].time,
-                     "window_end": peak[-1].time},
-                    {"sample": [e.to_dict() for e in peak[:_SAMPLE]]},
-                ],
-            )
+    examined = len(_timed(denied)[0])
+    for b in _dimensional_bursts(denied, cfg.access_denied_window_seconds,
+                                 cfg.access_denied_min_count):
+        denied_apis = sorted({f"{e.event_source}:{e.name}" for e in b["peak"]})
+        ev = _burst_evidence(b, cfg.access_denied_window_seconds,
+                             cfg.access_denied_min_count)
+        ev["distinct_apis"] = denied_apis[:_SAMPLE]
+        bundle.add_finding(
+            "high_rate_access_denied", Severity.MEDIUM,
+            _spread_title("High rate of AccessDenied (possible permission enumeration)", b),
+            f"{_actor_phrase(b)} drew {b['count']} authorization denials within "
+            f"{cfg.access_denied_window_seconds}s (threshold {cfg.access_denied_min_count}), "
+            f"across {len(denied_apis)} distinct API(s). A denial burst like this is "
+            f"probing the edges of permissions -- reconnaissance, often early in an "
+            f"intrusion.{_spread_note(b)} Containment: review what was being reached for, "
+            f"confirm the actor is expected, and if not, disable it and audit the calls "
+            f"that were NOT denied.",
+            evidence=[
+                ev,
+                {"sample": [e.to_dict() for e in b["peak"][:_SAMPLE]]},
+            ],
+        )
     return {"detector": "high_rate_access_denied", "events_examined": examined}
 
 
@@ -378,11 +435,11 @@ def detect_high_rate_access_denied(bundle: EvidenceBundle, events: list[ParsedEv
 # login outcomes, S3 object semantics) that does not fit the generic table family.
 CORE_DETECTORS: tuple[Detector, ...] = (
     Detector("high_volume_s3_get", "High-volume S3 GetObject (exfiltration)",
-             Severity.HIGH, "s3.amazonaws.com GetObject, counted per principal per window",
+             Severity.HIGH, "s3.amazonaws.com GetObject per window, aggregated by principal / source IP / access key",
              ("volume.get_window_seconds", "volume.get_min_count"), False,
              detect_high_volume_s3_get, source="core"),
     Detector("bulk_s3_delete", "Bulk S3 object deletion (ransomware rate)",
-             Severity.HIGH, "s3.amazonaws.com DeleteObject/DeleteObjects per principal per window",
+             Severity.HIGH, "s3.amazonaws.com DeleteObject/DeleteObjects per window, aggregated by principal / source IP / access key",
              ("volume.delete_window_seconds", "volume.delete_min_count"), False,
              detect_bulk_s3_delete, source="core"),
     Detector("first_seen_principal", "First-time-seen principal",
@@ -398,11 +455,11 @@ CORE_DETECTORS: tuple[Detector, ...] = (
              ("travel.max_speed_kmh", "travel.min_distance_km", "travel.only_successful"), False,
              detect_impossible_travel, source="core"),
     Detector("failed_login_bruteforce", "Failed-console-login burst (brute force)",
-             Severity.HIGH, "signin.amazonaws.com ConsoleLogin 'Failure' per principal per window",
+             Severity.HIGH, "signin.amazonaws.com ConsoleLogin 'Failure' per window, aggregated by principal / source IP",
              ("rate.failed_login_window_seconds", "rate.failed_login_min_count"), False,
              detect_failed_login_bruteforce, source="core"),
     Detector("high_rate_access_denied", "High rate of AccessDenied (permission enumeration)",
-             Severity.MEDIUM, "errorCode AccessDenied/UnauthorizedOperation per principal per window",
+             Severity.MEDIUM, "errorCode AccessDenied/UnauthorizedOperation per window, aggregated by principal / source IP / access key",
              ("rate.access_denied_window_seconds", "rate.access_denied_min_count"), False,
              detect_high_rate_access_denied, source="core"),
 )

@@ -58,6 +58,7 @@ def test_failed_login_boundary_exactly_threshold():
 
 def test_failed_login_successes_excluded_and_per_principal():
     # alice: 5 failures (fires). bob: 5 SUCCESSES (never counted). carol: 3 (quiet).
+    # Each from its own IP, so only alice's per-principal burst fires.
     recs = []
     recs += [console_login(iso(BASE, s), "alice", "198.51.100.7", result="Failure",
                            event_id=f"a{s}") for s in range(0, 300, 60)]
@@ -69,6 +70,22 @@ def test_failed_login_successes_excluded_and_per_principal():
     hits = _steps(bundle, "failed_login_bruteforce")
     assert len(hits) == 1
     assert hits[0]["evidence"][0]["principal"] == "alice"
+
+
+def test_failed_login_sprays_across_accounts_from_one_ip():
+    # Credential stuffing: one IP fails sign-ins against 3 accounts, 2 each. No
+    # account alone reaches 5, but the source-IP dimension sees 6 across 3
+    # principals -- the per-principal view would miss the spray entirely.
+    recs = []
+    for u in ("u1", "u2", "u3"):
+        recs += [console_login(iso(BASE, s), u, "198.51.100.200", result="Failure",
+                               event_id=f"{u}-{s}") for s in (0, 60)]
+    bundle = analyze_events(_events(recs), FAIL_CFG).to_dict()
+    hits = _steps(bundle, "failed_login_bruteforce")
+    assert len(hits) == 1
+    ev = hits[0]["evidence"][0]
+    assert ev["dimension"] == "source_ip" and ev["key"] == "198.51.100.200"
+    assert ev["distinct_principals"] == ["u1", "u2", "u3"]
 
 
 # --------------------------------------------------------------------------- #
@@ -104,16 +121,36 @@ def test_access_denied_matches_ec2_unauthorized_variant():
 
 
 def test_access_denied_quiet_below_threshold_and_per_principal():
-    # intruder: 5 denials (fires). analyst: 4 denials (quiet, separate principal).
+    # intruder: 5 denials (fires). analyst: 4 denials (quiet, separate principal
+    # on its own IP, so no cross-principal aggregation either).
     recs = []
     recs += [generic_event("ListBuckets", "s3.amazonaws.com", iso(BASE, s), "intruder",
                            error_code="AccessDenied", event_id=f"i{s}")
              for s in range(0, 250, 50)]
     recs += [generic_event("ListBuckets", "s3.amazonaws.com", iso(BASE, s), "analyst",
-                           error_code="AccessDenied", event_id=f"n{s}")
+                           error_code="AccessDenied", source_ip="203.0.113.50",
+                           event_id=f"n{s}")
              for s in range(0, 200, 50)]
     bundle = analyze_events(_events(recs), DENY_CFG).to_dict()
     hits = _steps(bundle, "high_rate_access_denied")
     assert len(hits) == 1
     assert hits[0]["evidence"][0]["principal"] == "intruder"
     assert hits[0]["evidence"][0]["distinct_apis"] == ["s3.amazonaws.com:ListBuckets"]
+
+
+def test_access_denied_aggregates_across_principals_on_shared_ip():
+    # Distributed enumeration: two principals probe from ONE source IP, 3 denials
+    # each. Neither reaches 5, but the source-IP dimension sees 6 and fires.
+    recs = []
+    recs += [generic_event("ListBuckets", "s3.amazonaws.com", iso(BASE, s), "p1",
+                           error_code="AccessDenied", source_ip="198.51.100.77",
+                           event_id=f"p1{s}") for s in range(0, 150, 50)]
+    recs += [generic_event("DescribeInstances", "ec2.amazonaws.com", iso(BASE, s + 10),
+                           "p2", error_code="AccessDenied", source_ip="198.51.100.77",
+                           event_id=f"p2{s}") for s in range(0, 150, 50)]
+    bundle = analyze_events(_events(recs), DENY_CFG).to_dict()
+    hits = _steps(bundle, "high_rate_access_denied")
+    assert len(hits) == 1
+    ev = hits[0]["evidence"][0]
+    assert ev["dimension"] == "source_ip" and ev["key"] == "198.51.100.77"
+    assert ev["distinct_principals"] == ["p1", "p2"]

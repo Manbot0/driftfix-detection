@@ -15,7 +15,10 @@ BASE = datetime(2026, 12, 20, 10, 0, 0, tzinfo=timezone.utc)
 
 
 def s3_event(name, time, user, resource_type="AWS::S3::Object", region="us-east-1",
-             source_ip="203.0.113.9", event_id=None):
+             source_ip="203.0.113.9", event_id=None, access_key=None):
+    identity = {"type": "IAMUser", "userName": user}
+    if access_key is not None:
+        identity["accessKeyId"] = access_key
     rec = {
         "eventID": event_id or f"{name}-{user}-{time}",
         "eventName": name,
@@ -25,7 +28,7 @@ def s3_event(name, time, user, resource_type="AWS::S3::Object", region="us-east-
         "readOnly": name == "GetObject",
         "awsRegion": region,
         "sourceIPAddress": source_ip,
-        "userIdentity": {"type": "IAMUser", "userName": user},
+        "userIdentity": identity,
         "resources": [{"type": resource_type, "ARN": "arn:aws:s3:::bucket/key"}],
     }
     return rec
@@ -47,7 +50,10 @@ def console_login(time, user, source_ip, result="Success", mfa="Yes", event_id=N
 
 
 def generic_event(name, source, time, user, region="us-east-1", source_ip="203.0.113.9",
-                  error_code=None, event_id=None):
+                  error_code=None, event_id=None, access_key=None):
+    identity = {"type": "IAMUser", "userName": user}
+    if access_key is not None:
+        identity["accessKeyId"] = access_key
     rec = {
         "eventID": event_id or f"{name}-{user}-{time}",
         "eventName": name,
@@ -56,7 +62,7 @@ def generic_event(name, source, time, user, region="us-east-1", source_ip="203.0
         "managementEvent": True,
         "awsRegion": region,
         "sourceIPAddress": source_ip,
-        "userIdentity": {"type": "IAMUser", "userName": user},
+        "userIdentity": identity,
     }
     if error_code is not None:
         rec["errorCode"] = error_code

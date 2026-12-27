@@ -101,12 +101,22 @@ returns the full set with a `source` tag and summary counts (`by_source`,
 Seven bespoke detectors whose logic doesn't fit a generic template (geo
 arithmetic, login outcomes, S3 object semantics):
 
+The four windowed detectors (volume/rate) **aggregate over three dimensions —
+principal, source IP, and access key** — not just the principal. A per-principal
+count is evadable: spread one burst across many short-lived assumed-role sessions
+(each a distinct principal) and every per-principal count stays under the line.
+The source-IP and access-key dimensions catch that — they fire only when their
+peak window spans **≥ 2 distinct principals**, so a single principal's burst
+(already reported under the principal dimension) is never double-counted. Each
+finding names the dimension that crossed and, for the aggregated dimensions, the
+principals involved.
+
 | id | Severity | Fires when | Key config |
 |---|---|---|---|
-| `high_volume_s3_get` | high | ≥ N `GetObject` by one principal within a sliding window | `volume.get_min_count`, `volume.get_window_seconds` |
-| `bulk_s3_delete` | high | ≥ N `DeleteObject`/`DeleteObjects` ops by one principal within a window | `volume.delete_min_count`, `volume.delete_window_seconds` |
-| `failed_login_bruteforce` | high | ≥ N failed `ConsoleLogin`s by one principal within a window | `rate.failed_login_min_count`, `rate.failed_login_window_seconds` |
-| `high_rate_access_denied` | medium | ≥ N `AccessDenied`/`UnauthorizedOperation` by one principal within a window | `rate.access_denied_min_count`, `rate.access_denied_window_seconds` |
+| `high_volume_s3_get` | high | ≥ N `GetObject` within a window, by one principal **or** aggregated across sessions sharing a source IP / access key | `volume.get_min_count`, `volume.get_window_seconds` |
+| `bulk_s3_delete` | high | ≥ N `DeleteObject`/`DeleteObjects` ops within a window, by one principal **or** aggregated by source IP / access key | `volume.delete_min_count`, `volume.delete_window_seconds` |
+| `failed_login_bruteforce` | high | ≥ N failed `ConsoleLogin`s within a window, by one principal **or** sprayed from one source IP across accounts | `rate.failed_login_min_count`, `rate.failed_login_window_seconds` |
+| `high_rate_access_denied` | medium | ≥ N `AccessDenied`/`UnauthorizedOperation` within a window, by one principal **or** aggregated by source IP / access key (distributed enumeration) | `rate.access_denied_min_count`, `rate.access_denied_window_seconds` |
 | `first_seen_principal` | medium | a principal absent from `known_principals` | `first_seen.known_principals` |
 | `first_seen_origin` | medium | a known principal acts from a region/ASN outside its baseline | `first_seen.known_regions`, `first_seen.known_asns`, `asn_map` |
 | `impossible_travel` | high | successful `ConsoleLogin`s too far apart, too fast | `travel.max_speed_kmh`, `travel.min_distance_km`, `geo_map` |
