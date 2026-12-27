@@ -260,6 +260,99 @@ The rule we hold to: **we do not imply an all-clear we cannot back up.** If the
 signal lives in a log you have not enabled, or only inside GuardDuty, we call it a
 gap rather than a clean bill of health.
 
+## Scoring: how alarmed should I be?
+
+An agent that gets a pile of findings back still has to decide how worried to be.
+[`scoring.py`](src/driftfix_detection/scoring.py) answers that with a single
+deterministic formula — **no ML, no learned weights** — that consumes findings and
+returns a number *and the arithmetic behind it*. It is a pure consumer: it never
+calls AWS, never reads a log, and **never touches the locked v1.0 spec schema** — a
+score is computed *from* findings, it is not a field *of* a scenario. Same findings
+(and same `now`) always give the same score.
+
+```python
+from driftfix_detection.scoring import score, scored_findings_from_bundle
+
+result = score(scored_findings_from_bundle(bundle))
+print(result.total, result.band)   # e.g. 99.0 critical
+print(result.explain())            # the full derivation, line by line
+```
+
+A finding carries, at least, a `service`, a `scenario_id`, a `severity`
+(`critical`/`high`/`medium`/`low`/`info`), a `kind` (`common`/`hypothetical`/
+`anomaly`), and a `timestamp`. The total combines four components:
+
+```
+total = (severity_base + tactic_coverage + combo_bonus) * burst_multiplier
+```
+
+Every weight below lives in `ScoreConfig` (pass your own to override) — nothing in
+the math is a bare literal.
+
+**1 · Severity base — `max weight + ½ · (sum of the rest)`.** Fixed weight per rank,
+`critical 40, high 20, medium 8, low 3, info 0`, each multiplied by a *confidence*
+factor from the finding's kind (`common 1.0, anomaly 0.9, hypothetical 0.75`; an
+unknown kind scores at `1.0` and is flagged). We take the **max plus a damped
+(×0.5) sum of the remainder** rather than a plain sum: the single worst finding sets
+a floor — one `critical` always registers — while extra findings add with
+diminishing returns, so a score can't be inflated by piling on noise. (Ten `low`
+findings = `3 + 0.5·27 = 16.5`; one `critical` = `40`. The floor holds.)
+
+**2 · Kill-chain tactic coverage — `6 · n_tactics · corroboration`.** Each scenario
+maps to one or more ATT&CK-style tactics
+([`scoring_data/tactic_map.json`](src/driftfix_detection/scoring_data/tactic_map.json),
+keyed by `service:scenario_id`, this engine's own detectors by their bare id). The
+score rises with the number of **distinct** tactics lit, but is moderated by
+`corroboration = min(1, distinct_scenarios / distinct_tactics)`: one finding that
+happens to span many tactics is *less* alarming than many separate findings each
+lighting one. A finding whose scenario isn't in the map falls through to `_default`
+(`[]` — no tactic assumed, in keeping with the family's *abstain, don't guess* rule)
+and is surfaced in the breakdown's `unmapped` list so you can extend the map. The
+eight tactic tokens map to MITRE ATT&CK IDs in
+[`tactics.json`](src/driftfix_detection/scoring_data/tactics.json), verified against
+the live tactics page (ATT&CK v20.2, 2026-12-27 — which, note, renamed `TA0005`
+"Defense Evasion" to "Stealth" and added `TA0112` "Defense Impairment"; the token
+stays `defense-evasion` for stability and spans both).
+
+**3 · Co-occurrence combo bonus — a documented table of tactic chains.**
+[`combos.json`](src/driftfix_detection/scoring_data/combos.json) lists tactic
+pairs/chains that are worse *together* than apart — `defense-evasion + impact`
+("blind-then-destroy", +14), `credential-access + persistence` (+10),
+`privilege-escalation + lateral-movement` (+12), and a full
+`credential-access → privilege-escalation → lateral-movement` chain (+18 on top of
+its pairs). A combo adds its bonus once when every tactic in it is present.
+
+**4 · Time-window burstiness — `1 + 0.5 · clustering · recency`.** Findings packed
+into a short window, recently, multiply the subtotal up; the same findings smeared
+over days do not. `clustering = (peak − 1)/(n − 1)` where `peak` is the most
+findings in any rolling **1 h window** (`burst_window_seconds`); `recency` decays
+with a **1-day half-life** (`burst_half_life_seconds`) from the densest window to
+`now`. If `now` is omitted it defaults to the latest finding's timestamp — the
+scorer **never reads the wall clock**, so results stay reproducible; pass an explicit
+`now` to decay an older incident. Fewer than two timed findings ⇒ multiplier `1.0`.
+
+The result exposes `.total`, a coarse `.band` (`info`→`critical`, thresholds
+`4/18/40/70`), and `.components` with the inputs to every number — plus `.explain()`
+and `.to_dict()`. The total is open-ended by design; the band is the normalised
+"how alarmed" read.
+
+### Worked examples
+
+| Findings | Breakdown | Total | Band |
+|---|---|---|---|
+| *(none)* | all zero | `0.0` | info |
+| one `low`, unmapped scenario | sev `3` · cov `0` · combo `0` · ×`1.0` | `3.0` | info |
+| `critical` + `high` + `high` (untimed) | sev `40 + 0.5·40 = 60` · ×`1.0` | `60.0` | high |
+| `iam:privilege_escalation` + `s3:data_exfiltration` | cov `6·2·1 = 12` (vs `6` if one finding spanned both) | — | — |
+| cred-access + priv-esc + lateral, all mapped | combo `10 + 12 + 18 = 40` | — | — |
+| 5 × `high` `s3:data_exfiltration`, within minutes | sev `60` · cov `6` · combo `0` → subtotal `66`, ×`1.5` | `99.0` | critical |
+| …the same 5, spread 2 days apart | subtotal `66`, ×`1.0` | `66.0` | critical |
+
+The scenario→tactic map and combo table are **versioned data, not code** — extend or
+retune them without touching `scoring.py`. See
+[`tests/test_scoring.py`](tests/test_scoring.py) for each component checked in
+isolation and in combination.
+
 ## Use it
 
 Plain [MCP](https://modelcontextprotocol.io) server — any MCP-capable client or
@@ -290,7 +383,8 @@ pytest
 
 Hermetic — no AWS, no network; fixtures are inline CloudTrail records. Every
 detector has fire / quiet / threshold-boundary / per-principal cases, plus
-wire-compatibility and determinism checks.
+wire-compatibility and determinism checks. The scorer adds cases for each of its
+four components in isolation and combined, with the empty and single-low edges.
 
 ## Status
 
@@ -299,10 +393,12 @@ hand-written core detectors, a 130-row data-table family spanning ~48 AWS servic
 (volume / rate / first-seen, driven by a committed catalog), and 10 cross-event
 correlation detectors (sequence, cross-principal, breadth, first-seen variants) —
 all over a read-only, offline local-files source and behind an explicit
-`DetectionConfig`, plus [`COVERAGE.md`](COVERAGE.md), an honest map of every
-GuardDuty finding type to what this family can and cannot reproduce. Next: a
-CloudWatch/Athena-backed source feeding the same detectors, and wiring the new
-detector ids into the orchestrator's kill-chain score.
+`DetectionConfig`; a deterministic, explainable
+[incident scorer](#scoring-how-alarmed-should-i-be) over the findings; and
+[`COVERAGE.md`](COVERAGE.md), an honest map of every GuardDuty finding type to what
+this family can and cannot reproduce. Next: a CloudWatch/Athena-backed source
+feeding the same detectors, and wiring the new detector ids into the scorer's
+kill-chain tactic map.
 
 ## License
 
