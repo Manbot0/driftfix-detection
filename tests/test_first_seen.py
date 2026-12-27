@@ -2,9 +2,9 @@
 
 from conftest import BASE, findings, generic_event, iso, s3_event, write_log
 
-from deadreckon_detection.analyze import analyze
-from deadreckon_detection.config import DetectionConfig
-from deadreckon_detection.local_source import load_events
+from driftfix_detection.analyze import analyze
+from driftfix_detection.config import DetectionConfig
+from driftfix_detection.local_source import load_events
 
 
 def _scan(tmp_path, records, cfg):

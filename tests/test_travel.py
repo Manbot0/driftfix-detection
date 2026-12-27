@@ -2,10 +2,10 @@
 
 from conftest import BASE, console_login, findings, iso, write_log
 
-from deadreckon_detection.analyze import analyze
-from deadreckon_detection.config import DetectionConfig
-from deadreckon_detection.geo import GeoPoint, haversine_km
-from deadreckon_detection.local_source import load_events
+from driftfix_detection.analyze import analyze
+from driftfix_detection.config import DetectionConfig
+from driftfix_detection.geo import GeoPoint, haversine_km
+from driftfix_detection.local_source import load_events
 
 NYC = "203.0.113.10"
 TOKYO = "198.51.100.20"

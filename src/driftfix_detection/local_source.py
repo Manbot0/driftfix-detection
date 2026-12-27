@@ -2,7 +2,7 @@
 
 Behavioural detection runs over the same inputs the rest of the family reads --
 CloudTrail records pulled to a box for analysis -- so this loader mirrors
-`deadreckon-extended`'s: it reads `.json` / `.json.gz` files (the
+`driftfix-extended`'s: it reads `.json` / `.json.gz` files (the
 `{"Records": [...]}` shape CloudTrail delivers) and parses them into ParsedEvents.
 
 Read-only and defensive by construction:

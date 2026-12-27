@@ -1,4 +1,4 @@
-"""MCP server entry point for deadreckon-detection.
+"""MCP server entry point for driftfix-detection.
 
 Exposes the behavioural detectors as MCP tools over the same EvidenceBundle shape
 as the rest of the family. Read-only and offline: it reads CloudTrail logs from
@@ -18,7 +18,7 @@ from .config import DetectionConfig
 from .detectors import DETECTORS
 from .local_source import load_events
 
-mcp = MCPServer("deadreckon-detection")
+mcp = MCPServer("driftfix-detection")
 
 
 @mcp.tool()

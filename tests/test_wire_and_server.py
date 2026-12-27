@@ -4,16 +4,16 @@ import gzip
 
 from conftest import BASE, console_login, findings, iso, s3_event, write_log
 
-from deadreckon_detection.analyze import analyze
-from deadreckon_detection.config import DetectionConfig
-from deadreckon_detection.evidence import EvidenceBundle, Finding, Severity
-from deadreckon_detection.local_source import load_events
+from driftfix_detection.analyze import analyze
+from driftfix_detection.config import DetectionConfig
+from driftfix_detection.evidence import EvidenceBundle, Finding, Severity
+from driftfix_detection.local_source import load_events
 
 GET_CFG = {"volume": {"get_window_seconds": 60, "get_min_count": 5}}
 
 
 def test_bundle_shape_matches_family_contract():
-    # Same top-level keys and finding shape as deadreckon / -extended.
+    # Same top-level keys and finding shape as driftfix / -extended.
     b = EvidenceBundle(scenario="x")
     b.add_finding("step", Severity.HIGH, "t", "d", evidence=[{"k": "v"}])
     b.record_source("file", "/tmp/x", "read")
@@ -77,7 +77,7 @@ def test_untimed_event_excluded_and_reported(tmp_path):
 
 
 def test_server_module_imports_and_lists_detectors():
-    from deadreckon_detection import server
+    from driftfix_detection import server
     assert server.mcp is not None
     listed = server.list_detectors()["detectors"]
     ids = {d["id"] for d in listed}
@@ -87,8 +87,8 @@ def test_server_module_imports_and_lists_detectors():
 
 
 def test_detector_ids_unique_and_schema_tool_runs():
-    from deadreckon_detection import server
-    from deadreckon_detection.detectors import DETECTORS
+    from driftfix_detection import server
+    from driftfix_detection.detectors import DETECTORS
     ids = [d.id for d in DETECTORS]
     assert len(ids) == len(set(ids))
     schema = server.detection_config_schema()

@@ -1,20 +1,20 @@
-# deadreckon-detection
+# driftfix-detection
 
 > **Behavioural, stateful** AWS incident-response detection — the signals that
 > need thresholds, baselines, and cross-event correlation, which the
-> *deterministic* `deadreckon` engines deliberately leave out. GuardDuty & beyond,
+> *deterministic* `driftfix` engines deliberately leave out. GuardDuty & beyond,
 > but transparent and reproducible: **no ML, no opaque scoring.**
 
-Part of the **deadreckon** family:
+Part of the **driftfix** family:
 
-- [`deadreckon`](https://github.com/Manbot0/deadreckon) — CloudTrail
+- [`driftfix`](https://github.com/Manbot0/driftfix) — CloudTrail
   **management-event** engine (playbooks + coverage + containment). Deterministic.
-- [`deadreckon-extended`](https://github.com/Manbot0/deadreckon-extended) —
+- [`driftfix-extended`](https://github.com/Manbot0/driftfix-extended) —
   CloudTrail **data events** + **CloudWatch Logs**, queryable three ways.
   Deterministic.
-- **`deadreckon-detection`** (this repo) — **behavioural / stateful** detection.
+- **`driftfix-detection`** (this repo) — **behavioural / stateful** detection.
   Thresholds and baselines *are* allowed here.
-- [`deadreckon-orchestrator`](https://github.com/Manbot0/deadreckon-orchestrator)
+- [`driftfix-orchestrator`](https://github.com/Manbot0/driftfix-orchestrator)
   — a thin, read-only front door that fans one request across all three engines
   and merges their findings into a single correlated timeline.
 
@@ -213,7 +213,7 @@ agent can use it. Nothing assumes a particular assistant.
 // MCP client config
 {
   "mcpServers": {
-    "deadreckon-detection": { "command": "deadreckon-detection" }
+    "driftfix-detection": { "command": "driftfix-detection" }
   }
 }
 ```

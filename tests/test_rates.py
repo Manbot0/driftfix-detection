@@ -7,9 +7,9 @@ network -- events are built inline and parsed with the family parser.
 
 from conftest import BASE, console_login, generic_event, iso
 
-from deadreckon_detection.analyze import analyze_events
-from deadreckon_detection.config import DetectionConfig
-from deadreckon_detection.events import parse_record
+from driftfix_detection.analyze import analyze_events
+from driftfix_detection.config import DetectionConfig
+from driftfix_detection.events import parse_record
 
 # Low thresholds so fixtures stay tiny; the point is the window/count logic.
 FAIL_CFG = DetectionConfig.from_dict(

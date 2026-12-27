@@ -1,6 +1,6 @@
 # Project guide for Claude Code
 
-Sibling of `deadreckon` and `deadreckon-extended`, and their deliberate opposite.
+Sibling of `driftfix` and `driftfix-extended`, and their deliberate opposite.
 Those two are **deterministic** (fixed set-matching, no thresholds). This engine
 is **behavioural / stateful**: thresholds, baselines, and cross-event correlation
 *are* allowed here — but kept transparent and reproducible.

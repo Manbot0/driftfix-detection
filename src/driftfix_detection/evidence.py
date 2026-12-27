@@ -1,11 +1,11 @@
-"""Evidence model -- kept wire-compatible with the `deadreckon` family.
+"""Evidence model -- kept wire-compatible with the `driftfix` family.
 
-All three engines (`deadreckon` core, `deadreckon-extended`, and this one) emit the
+All three engines (`driftfix` core, `driftfix-extended`, and this one) emit the
 same Finding / EvidenceBundle shape so the planned orchestrator can merge their
 output into one timeline. (The long-term plan is to extract this into a shared
 package; until then the shape is mirrored exactly, field for field.)
 
-This file is a verbatim copy of `deadreckon-extended`'s evidence model. Do not
+This file is a verbatim copy of `driftfix-extended`'s evidence model. Do not
 drift it: the point of the family is that a merger can treat every engine's
 findings identically.
 """

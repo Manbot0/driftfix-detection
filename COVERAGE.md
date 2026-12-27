@@ -73,11 +73,11 @@ URLs at the bottom.
 
 The family splits by log source, and so do GuardDuty's reproducible findings:
 
-- **`deadreckon` (core)** — CloudTrail **management events**. Home of the bucket-A
+- **`driftfix` (core)** — CloudTrail **management events**. Home of the bucket-A
   deterministic IAM/S3 management-event signatures.
-- **`deadreckon-extended`** — CloudTrail **data events** + **CloudWatch Logs** (EKS
+- **`driftfix-extended`** — CloudTrail **data events** + **CloudWatch Logs** (EKS
   audit, RDS audit). Home of the bucket-A/B data-event and audit-log signatures.
-- **`deadreckon-detection` (this repo)** — the bucket-**D** behavioural
+- **`driftfix-detection` (this repo)** — the bucket-**D** behavioural
   approximations (thresholds, first-seen baselines, correlation). We do not host
   deterministic set-matches; those belong in the two engines above.
 
@@ -99,7 +99,7 @@ The family splits by log source, and so do GuardDuty's reproducible findings:
 
 These are fully specified by the tables below; each is an exact field match, no ML.
 
-**In `deadreckon` core (CloudTrail management events):**
+**In `driftfix` core (CloudTrail management events):**
 - `Stealth:IAMUser/CloudTrailLoggingDisabled` → `StopLogging` / `DeleteTrail` / disabling `UpdateTrail`.
 - `Stealth:IAMUser/PasswordPolicyChange` → `UpdateAccountPasswordPolicy` / `DeleteAccountPasswordPolicy` (weakening).
 - `Policy:IAMUser/RootCredentialUsage` → `userIdentity.type == Root`.
@@ -112,7 +112,7 @@ These are fully specified by the tables below; each is an exact field match, no 
 - `Stealth:S3/ServerAccessLoggingDisabled` → `PutBucketLogging` disabling.
 - `PenTest:S3/{Kali,Parrot,Pentoo}Linux` → `userAgent` on S3 management calls.
 
-**In `deadreckon-extended` (data events + a supplied IP/Tor feed):**
+**In `driftfix-extended` (data events + a supplied IP/Tor feed):**
 - A reusable **threat-IP / Tor-IP caller** matcher: flag any event whose
   `sourceIPAddress` is in an operator-supplied malicious-IP or (public) Tor list.
   This one rule covers the whole `MaliciousIPCaller` / `MaliciousIPCaller.Custom` /
@@ -121,7 +121,7 @@ These are fully specified by the tables below; each is an exact field match, no 
 - `PenTest:S3/*` on S3 **data** events → `userAgent` signature.
 
 > Note on placement: these deterministic signatures intentionally do **not** go in
-> this (`deadreckon-detection`) repo. This engine is behavioural/stateful by
+> this (`driftfix-detection`) repo. This engine is behavioural/stateful by
 > charter; fixed set-matching is the job of core and `-extended`. Keeping that line
 > is what lets the orchestrator merge three engines that each do one thing well.
 
@@ -209,7 +209,7 @@ CloudTrail. The `AnomalousBehavior` set is the ML exception.
 
 EKS audit logs are a telemetry you **enable** (EKS control-plane logging →
 CloudWatch Logs). Once on, the non-ML types are deterministic field matches — and
-`deadreckon-extended` already implements the big ones (anonymous access, exec,
+`driftfix-extended` already implements the big ones (anonymous access, exec,
 privileged RBAC, hostPath). The `AnomalousBehavior.*` types are ML (D).
 
 | Finding group | Bucket | Note |
@@ -255,7 +255,7 @@ scan results to tags/EventBridge — and is likewise a scan engine, bucket C.)
 
 GuardDuty's RDS telemetry is an internal AWS stream, **not** your DB audit log. But
 you can enable native DB audit logging (pgaudit / MySQL audit / Aurora Advanced
-Auditing → CloudWatch) — which `deadreckon-extended` already parses for its own RDS
+Auditing → CloudWatch) — which `driftfix-extended` already parses for its own RDS
 scenarios — so the IP/Tor variants become B→A once that log is on; the
 `AnomalousBehavior` ones stay D.
 
@@ -335,14 +335,14 @@ SIEM-style correlation of their own A/B/D detectors — which is precisely what 
 
 ## Operational note (how the reproducible set actually runs)
 
-- **Bucket A** rules run against your CloudTrail — via `deadreckon` (management
-  events through `LookupEvents`) and `deadreckon-extended` (S3 data events through
+- **Bucket A** rules run against your CloudTrail — via `driftfix` (management
+  events through `LookupEvents`) and `driftfix-extended` (S3 data events through
   Athena, or files).
 - **Bucket B** rules run against whatever you turned on: VPC Flow Logs / Resolver
   DNS logs / EKS audit / DB audit land in CloudWatch Logs or S3, which
-  `deadreckon-extended` reads (CloudWatch Logs Insights, or Athena for a backfill
+  `driftfix-extended` reads (CloudWatch Logs Insights, or Athena for a backfill
   sweep).
-- **Bucket D** approximations run here, in `deadreckon-detection`, over the same
+- **Bucket D** approximations run here, in `driftfix-detection`, over the same
   parsed events.
 - **C findings cannot be served this way at all** — the signal, feed, or baseline
   is not in your logs. That is not a limitation we route around; it is a boundary we

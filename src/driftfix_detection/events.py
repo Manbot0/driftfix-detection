@@ -1,6 +1,6 @@
 """Parsed CloudTrail event for the behavioural engine.
 
-Same `ParsedEvent` as `deadreckon-extended` (so the family parses records
+Same `ParsedEvent` as `driftfix-extended` (so the family parses records
 identically), plus the two accessors the behavioural detectors need that the
 deterministic engines do not: the console-login outcome and the parsed event
 time as epoch seconds (for windowing and travel-speed arithmetic).

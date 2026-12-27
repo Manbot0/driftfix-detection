@@ -2,9 +2,9 @@
 
 from conftest import BASE, findings, iso, s3_event, write_log
 
-from deadreckon_detection.analyze import analyze
-from deadreckon_detection.config import DetectionConfig
-from deadreckon_detection.local_source import load_events
+from driftfix_detection.analyze import analyze
+from driftfix_detection.config import DetectionConfig
+from driftfix_detection.local_source import load_events
 
 GET_CFG = {"volume": {"get_window_seconds": 60, "get_min_count": 5}}
 DEL_CFG = {"volume": {"delete_window_seconds": 60, "delete_min_count": 5}}
