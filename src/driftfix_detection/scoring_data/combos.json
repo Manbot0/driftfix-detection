@@ -1,0 +1,69 @@
+{
+  "_comment": [
+    "Co-occurrence combo table for driftfix_detection.scoring. Each entry is a set",
+    "of tactics that is materially more dangerous when seen TOGETHER than the sum of",
+    "its parts -- a recognisable step of an intrusion rather than isolated noise. A",
+    "combo fires (adds its bonus once) when EVERY tactic in 'tactics' is present in",
+    "the distinct-tactic set of the scored findings. 'tactics' may be a pair or a",
+    "longer chain. Bonuses are additive across all combos that fire. Tactic tokens",
+    "come from scoring_data/tactics.json. This table is data: tune bonuses or add",
+    "chains here without touching scoring.py."
+  ],
+  "schema_version": "1.0",
+  "combos": [
+    {
+      "tactics": ["credential-access", "persistence"],
+      "bonus": 10,
+      "name": "Stolen access made durable",
+      "rationale": "Credentials obtained and then anchored (new keys, trust policy, backdoor) survive a password reset -- the hallmark of a dug-in intruder, not a one-off."
+    },
+    {
+      "tactics": ["credential-access", "privilege-escalation"],
+      "bonus": 10,
+      "name": "Creds escalated",
+      "rationale": "Access that was gained is being widened. A foothold turning into higher privilege is a live intrusion advancing, not reconnaissance."
+    },
+    {
+      "tactics": ["privilege-escalation", "lateral-movement"],
+      "bonus": 12,
+      "name": "Escalate-and-spread",
+      "rationale": "Higher privilege used to reach new hosts/accounts is how a single compromise becomes an account-wide one."
+    },
+    {
+      "tactics": ["defense-evasion", "exfiltration"],
+      "bonus": 12,
+      "name": "Blind-then-steal",
+      "rationale": "Logging or detection weakened around a data pull is deliberate cover for theft; the evasion makes the exfiltration both more likely real and harder to scope."
+    },
+    {
+      "tactics": ["defense-evasion", "impact"],
+      "bonus": 14,
+      "name": "Blind-then-destroy",
+      "rationale": "Detection disabled ahead of destruction (ransomware/wiper) is the most time-critical pattern: the attacker is buying time for irreversible damage."
+    },
+    {
+      "tactics": ["lateral-movement", "exfiltration"],
+      "bonus": 10,
+      "name": "Spread-and-steal",
+      "rationale": "Movement across resources followed by a data pull is staged collection and theft, not a stray access."
+    },
+    {
+      "tactics": ["persistence", "impact"],
+      "bonus": 10,
+      "name": "Anchored destruction",
+      "rationale": "A durable foothold alongside destructive action means the damage can recur even after the obvious access is cut."
+    },
+    {
+      "tactics": ["recon", "privilege-escalation"],
+      "bonus": 6,
+      "name": "Mapped-then-escalated",
+      "rationale": "Enumeration followed by escalation shows an operator acting on what they found -- early, but directed."
+    },
+    {
+      "tactics": ["credential-access", "privilege-escalation", "lateral-movement"],
+      "bonus": 18,
+      "name": "Full intrusion chain",
+      "rationale": "Access, escalation and spread together are a textbook end-to-end compromise. The extra bonus on top of the constituent pairs reflects that a complete chain is categorically worse than any two of its links."
+    }
+  ]
+}

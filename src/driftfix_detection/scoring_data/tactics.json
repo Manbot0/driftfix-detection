@@ -1,0 +1,59 @@
+{
+  "_comment": [
+    "Canonical kill-chain tactic vocabulary for driftfix-detection scoring.",
+    "These eight tokens are STABLE scoring identifiers: the tactic map and the",
+    "combo table key off them, and renaming one is a breaking data change.",
+    "The 'attack' block records the mapping to MITRE ATT&CK Enterprise tactics,",
+    "verified against https://attack.mitre.org/tactics/enterprise/ (ATT&CK",
+    "content v20.2, checked 2026-12-27). NOTE: ATT&CK v20 renamed TA0005",
+    "'Defense Evasion' to 'Stealth' and split control-tampering into a new",
+    "TA0112 'Defense Impairment'. We keep the token 'defense-evasion' for",
+    "stability; it covers both TA0005 (Stealth) and TA0112 (Defense Impairment)."
+  ],
+  "schema_version": "1.0",
+  "tactics": {
+    "recon": {
+      "label": "Reconnaissance",
+      "attack_id": "TA0043",
+      "attack_name": "Reconnaissance"
+    },
+    "credential-access": {
+      "label": "Credential Access",
+      "attack_id": "TA0006",
+      "attack_name": "Credential Access"
+    },
+    "persistence": {
+      "label": "Persistence",
+      "attack_id": "TA0003",
+      "attack_name": "Persistence"
+    },
+    "privilege-escalation": {
+      "label": "Privilege Escalation",
+      "attack_id": "TA0004",
+      "attack_name": "Privilege Escalation"
+    },
+    "defense-evasion": {
+      "label": "Defense Evasion",
+      "attack_id": "TA0005",
+      "attack_name": "Stealth",
+      "attack_name_legacy": "Defense Evasion",
+      "attack_related": "TA0112 Defense Impairment",
+      "note": "TA0005 was 'Defense Evasion' through ATT&CK v13.1; renamed 'Stealth' in v20. Control-tampering techniques now also live under TA0112 'Defense Impairment'. This token spans both."
+    },
+    "lateral-movement": {
+      "label": "Lateral Movement",
+      "attack_id": "TA0008",
+      "attack_name": "Lateral Movement"
+    },
+    "exfiltration": {
+      "label": "Exfiltration",
+      "attack_id": "TA0010",
+      "attack_name": "Exfiltration"
+    },
+    "impact": {
+      "label": "Impact",
+      "attack_id": "TA0040",
+      "attack_name": "Impact"
+    }
+  }
+}
